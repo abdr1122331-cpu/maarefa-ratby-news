@@ -18,7 +18,8 @@
 
   <main class="shell">
     <section class="hero">
-      <img class="hero-logo" src="logo.webp" alt="معرفة راتبي + الأخبار">\n      <div class="hero-mark">معرفة راتبي <span>+</span> الأخبار</div>
+      <img class="hero-logo" src="logo.webp" alt="معرفة راتبي + الأخبار">
+      <div class="hero-mark">معرفة راتبي <span>+</span> الأخبار</div>
       <p>مرحباً بك في منصة التواصل الخاصة بالقناة</p>
       <div class="gold-line"></div>
     </section>
@@ -58,6 +59,13 @@
         <span id="chatState">حالة الدردشة: غير محددة</span>
         <button id="toggleChatBtn" class="gold-button" type="button">فتح / إغلاق الدردشة</button>
       </div>
+      <section id="membersAdmin" class="members-admin hidden">
+        <h3>إدارة المشتركين</h3>
+        <p class="hint">يمكنك تعليق مراسلة العضو أو إعادة تفعيلها. حذف السجل يزيل بيانات العضوية من قاعدة البيانات، لكنه لا يحذف حساب تسجيل الدخول من Firebase Authentication.</p>
+        <input id="memberSearch" type="search" placeholder="ابحث بالاسم أو رقم الجوال" aria-label="البحث عن مشترك">
+        <div id="membersList" class="members-list"><p class="empty-members">جارٍ تحميل المشتركين...</p></div>
+        <p class="status" id="membersStatus" role="status"></p>
+      </section>
       <div id="messages" class="messages"><p class="empty">لا توجد رسائل معروضة بعد.</p></div>
       <form id="messageForm" class="message-form">
         <input id="messageInput" placeholder="اكتب رسالتك..." autocomplete="off">

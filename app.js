@@ -1,13 +1,13 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, ADMIN_UID } from "./firebase-config.js";
 
 const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, chatOpen = true;
+let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, chatOpen = true, cachedMembers = [];
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -49,7 +49,7 @@ $("authForm").addEventListener("submit", async (event) => {
     } else if (registerMode) {
       const credential = await createUserWithEmailAndPassword(auth, memberEmail(phone), pin);
       await setDoc(doc(db, "members", credential.user.uid), {
-        name, phone, createdAt: serverTimestamp(), role: "member"
+        name, phone, createdAt: serverTimestamp(), role: "member", isSuspended: false
       });
     } else {
       await signInWithEmailAndPassword(auth, memberEmail(phone), pin);
@@ -79,7 +79,20 @@ onAuthStateChanged(auth, async (user) => {
   const admin = user.uid === ADMIN_UID;
   $("whoami").textContent = admin ? "المدير الرئيسي" : "عضو";
   $("adminControls").classList.toggle("hidden", !admin);
-  if (admin) await ensureChatSettings();
+  if (admin) {
+    await ensureChatSettings();
+    $("membersAdmin").classList.remove("hidden");
+    listenMembers();
+  } else {
+    $("membersAdmin").classList.add("hidden");
+    if (unsubscribeMembers) { unsubscribeMembers(); unsubscribeMembers = null; }
+    const memberSnap = await getDoc(doc(db, "members", user.uid));
+    if (memberSnap.exists() && memberSnap.data().isSuspended === true) {
+      $("messageInput").disabled = true;
+      $("messageForm").querySelector("button").disabled = true;
+      showStatus("chatStatus", "تم تعليق المراسلة لهذا الحساب من الإدارة.");
+    }
+  }
   await refreshChatState();
   listenMessages();
 });
@@ -94,8 +107,14 @@ async function refreshChatState() {
   chatOpen = snap.exists() ? snap.data().isOpen === true : false;
   $("chatState").textContent = `حالة الدردشة: ${chatOpen ? "مفتوحة" : "مغلقة"}`;
   $("toggleChatBtn").textContent = chatOpen ? "إغلاق الدردشة للجميع" : "فتح الدردشة للجميع";
-  $("messageInput").disabled = !chatOpen;
-  $("messageForm").querySelector("button").disabled = !chatOpen;
+  let suspended = false;
+  if (currentUser && currentUser.uid !== ADMIN_UID) {
+    const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
+    suspended = !memberSnap.exists() || memberSnap.data().isSuspended === true;
+  }
+  $("messageInput").disabled = !chatOpen || suspended;
+  $("messageForm").querySelector("button").disabled = !chatOpen || suspended;
+  if (suspended && currentUser?.uid !== ADMIN_UID) showStatus("chatStatus", "تم تعليق المراسلة لهذا الحساب من الإدارة.");
 }
 $("toggleChatBtn").addEventListener("click", async () => {
   if (currentUser?.uid !== ADMIN_UID) return;
@@ -104,6 +123,79 @@ $("toggleChatBtn").addEventListener("click", async () => {
     await refreshChatState();
   } catch (error) { showStatus("chatStatus", error.message); }
 });
+
+function listenMembers() {
+  if (unsubscribeMembers) unsubscribeMembers();
+  unsubscribeMembers = onSnapshot(collection(db, "members"), (snapshot) => {
+    cachedMembers = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    renderMembers();
+  }, (error) => showStatus("membersStatus", `تعذر تحميل المشتركين: ${error.message}`));
+}
+
+function renderMembers() {
+  const area = $("membersList");
+  const term = $("memberSearch").value.trim().toLowerCase();
+  const filtered = cachedMembers.filter((member) =>
+    String(member.name || "").toLowerCase().includes(term) || String(member.phone || "").toLowerCase().includes(term)
+  );
+  area.innerHTML = "";
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-members";
+    empty.textContent = cachedMembers.length ? "لا توجد نتائج مطابقة." : "لا يوجد مشتركون مسجلون حتى الآن.";
+    area.appendChild(empty);
+    return;
+  }
+  filtered.forEach((member) => {
+    const card = document.createElement("article");
+    card.className = "member-card";
+    const details = document.createElement("div");
+    details.className = "member-details";
+    const name = document.createElement("strong");
+    name.textContent = member.name || "بدون اسم";
+    const phone = document.createElement("span");
+    phone.textContent = member.phone || "لا يوجد رقم";
+    const status = document.createElement("span");
+    const suspended = member.isSuspended === true;
+    status.className = suspended ? "member-status suspended" : "member-status active";
+    status.textContent = suspended ? "المراسلة معلّقة" : "نشط";
+    details.append(name, phone, status);
+    const actions = document.createElement("div");
+    actions.className = "member-actions";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "member-action";
+    toggle.textContent = suspended ? "إعادة تفعيل المراسلة" : "تعليق المراسلة";
+    toggle.addEventListener("click", () => changeMemberSuspension(member.id, !suspended));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "member-action danger";
+    remove.textContent = "حذف سجل العضو";
+    remove.addEventListener("click", () => removeMemberRecord(member.id, member.name || member.phone || "هذا العضو"));
+    actions.append(toggle, remove);
+    card.append(details, actions);
+    area.appendChild(card);
+  });
+}
+
+$("memberSearch").addEventListener("input", renderMembers);
+
+async function changeMemberSuspension(memberId, suspended) {
+  if (currentUser?.uid !== ADMIN_UID) return;
+  try {
+    await updateDoc(doc(db, "members", memberId), { isSuspended: suspended });
+    showStatus("membersStatus", suspended ? "تم تعليق مراسلة العضو." : "تمت إعادة تفعيل مراسلة العضو.");
+  } catch (error) { showStatus("membersStatus", `تعذر تحديث حالة العضو: ${error.message}`); }
+}
+
+async function removeMemberRecord(memberId, displayName) {
+  if (currentUser?.uid !== ADMIN_UID) return;
+  if (!confirm(`هل تريد حذف سجل العضو «${displayName}»؟ لن يؤدي هذا إلى حذف حساب تسجيل الدخول من Firebase.`)) return;
+  try {
+    await deleteDoc(doc(db, "members", memberId));
+    showStatus("membersStatus", "تم حذف سجل العضو من قاعدة البيانات. حساب تسجيل الدخول ما زال موجودًا في Firebase Authentication.");
+  } catch (error) { showStatus("membersStatus", `تعذر حذف السجل: ${error.message}`); }
+}
 
 function listenMessages() {
   if (unsubscribeMessages) unsubscribeMessages();
@@ -132,6 +224,13 @@ $("messageForm").addEventListener("submit", async (event) => {
   const text = $("messageInput").value.trim();
   if (!text || !currentUser || !chatOpen) return;
   try {
+    if (currentUser.uid !== ADMIN_UID) {
+      const statusSnap = await getDoc(doc(db, "members", currentUser.uid));
+      if (!statusSnap.exists() || statusSnap.data().isSuspended === true) {
+        showStatus("chatStatus", "لا يمكنك إرسال الرسائل حاليًا. راجع إدارة القناة.");
+        return;
+      }
+    }
     const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
     const name = currentUser.uid === ADMIN_UID ? "المدير" : (memberSnap.data()?.name || "عضو");
     await addDoc(collection(db, "messages"), { text, name, uid: currentUser.uid, createdAt: serverTimestamp() });

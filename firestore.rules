@@ -6,6 +6,10 @@ service cloud.firestore {
     function chatIsOpen() {
       return get(/databases/$(database)/documents/settings/chat).data.isOpen == true;
     }
+    function memberCanMessage() {
+      return exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.get('isSuspended', false) == false;
+    }
 
     match /settings/chat {
       allow read: if signedIn();
@@ -13,16 +17,19 @@ service cloud.firestore {
     }
 
     match /members/{memberId} {
-      allow create: if signedIn() && request.auth.uid == memberId;
+      allow create: if signedIn() && request.auth.uid == memberId
+        && request.resource.data.role == 'member'
+        && request.resource.data.get('isSuspended', false) == false;
       allow read: if signedIn() && (request.auth.uid == memberId || isAdmin());
-      allow update: if signedIn() && (request.auth.uid == memberId || isAdmin());
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == memberId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']));
       allow delete: if isAdmin();
     }
 
     match /messages/{messageId} {
       allow read: if signedIn();
-      allow create: if signedIn()
-        && chatIsOpen()
+      allow create: if signedIn() && chatIsOpen()
+        && (isAdmin() || memberCanMessage())
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
