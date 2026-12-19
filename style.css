@@ -1,0 +1,21 @@
+:root{--red:#8d1018;--red2:#b51e27;--gold:#d8ad54;--cream:#fffaf0;--ink:#2c2020;--muted:#796d68}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Tahoma,Arial,sans-serif;color:var(--ink);background:radial-gradient(circle at 50% 0,#fff8e9 0,#f3e9dc 44%,#e8d9ca 100%)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px max(18px,calc((100% - 980px)/2));background:linear-gradient(110deg,#650b12,var(--red),#a91a22);color:white;box-shadow:0 4px 18px #4d10142b}
+.brand{display:flex;align-items:center;gap:10px}.brand strong{display:block;font-size:16px}.brand small{display:block;color:#f4dca9;font-size:11px;margin-top:4px}
+.logo-image{width:46px;height:46px;object-fit:cover;border:2px solid var(--gold);border-radius:12px}
+.hero-logo{display:block;width:min(190px,60%);aspect-ratio:1;object-fit:cover;margin:0 auto 15px;border-radius:22px;border:3px solid var(--gold);box-shadow:0 10px 28px #6d101d35}
+.channel-link{color:#fff4d7;text-decoration:none;border:1px solid #e2bd72;border-radius:20px;padding:9px 13px;font-size:12px;white-space:nowrap}
+.shell{width:min(100% - 28px,520px);margin:28px auto 50px}.hero{text-align:center;padding:28px 14px 20px;color:var(--red)}
+.hero-mark{font-size:27px;font-weight:800;text-shadow:0 1px #fff}.hero-mark span{color:#b58a37}.hero p{margin:10px 0;color:#68534d;font-size:14px}.gold-line{width:100px;height:3px;margin:16px auto;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.panel{background:#fffdf9;border:1px solid #e7d4b7;border-radius:20px;padding:22px;box-shadow:0 14px 35px #4a16131a}
+.tabs{display:flex;background:#f5eee4;border-radius:12px;padding:4px;margin-bottom:20px}.tab{flex:1;border:0;background:transparent;padding:11px 5px;border-radius:9px;color:#715d55;font-weight:bold}.tab.active{background:var(--red);color:white;box-shadow:0 3px 8px #8d101833}
+label{display:block;font-size:13px;font-weight:bold;margin:14px 0;color:#55413b}input{width:100%;display:block;margin-top:8px;padding:14px 13px;border:1px solid #dfd0c0;border-radius:11px;background:#fffefa;font:inherit;outline:none}input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #d8ad5425}
+.primary,.gold-button{border:0;border-radius:11px;padding:13px 18px;font:inherit;font-weight:bold;cursor:pointer}.primary{width:100%;margin-top:12px;color:white;background:linear-gradient(110deg,var(--red),var(--red2));box-shadow:0 5px 12px #8d10182b}.gold-button{color:#4d3010;background:linear-gradient(110deg,#e9ce8e,#c99a43)}
+.hint,.small-note{font-size:12px;color:var(--muted);line-height:1.8}.small-note{border-top:1px solid #eee2d3;padding-top:12px;margin:18px 0 0}.status{font-size:12px;color:var(--red);min-height:18px;line-height:1.7}
+.hidden{display:none!important}.chat-panel{padding:0;overflow:hidden}.chat-head{display:flex;justify-content:space-between;align-items:center;padding:17px;background:#fff8eb;border-bottom:1px solid #ead9c1}.chat-head strong,.chat-head small{display:block}.chat-head small{font-size:11px;color:var(--muted);margin-top:5px}.text-button{border:0;background:transparent;color:var(--red);font-weight:bold}
+.admin-controls{padding:12px 16px;background:#fff4d9;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
+.messages{height:360px;overflow:auto;padding:16px;background:linear-gradient(#fffdf9ed,#fffdf9ed),repeating-linear-gradient(45deg,#eadcc8 0 1px,transparent 1px 18px)}
+.empty{text-align:center;color:#9a8980;margin-top:130px;font-size:13px}.bubble{max-width:85%;padding:10px 13px;margin:8px 0 8px auto;background:#f7e9cf;border:1px solid #ecd8b2;border-radius:14px 14px 4px 14px;font-size:13px;line-height:1.7}.bubble .meta{display:block;color:#8b7564;font-size:10px;margin-top:4px}
+.message-form{display:flex;gap:8px;padding:12px;border-top:1px solid #eadcc9}.message-form input{margin:0;min-width:0}.send{width:auto;margin:0;white-space:nowrap}
+footer{text-align:center;color:#8a7770;font-size:11px;padding:18px}
+@media(min-width:700px){.shell{margin-top:42px}.hero{padding-top:34px}}

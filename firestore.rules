@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid == "DSWeq5pJSJRfmVd8c8waFKjuIif2"; }
+    function chatIsOpen() {
+      return get(/databases/$(database)/documents/settings/chat).data.isOpen == true;
+    }
+
+    match /settings/chat {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /members/{memberId} {
+      allow create: if signedIn() && request.auth.uid == memberId;
+      allow read: if signedIn() && (request.auth.uid == memberId || isAdmin());
+      allow update: if signedIn() && (request.auth.uid == memberId || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /messages/{messageId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && chatIsOpen()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 2000;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

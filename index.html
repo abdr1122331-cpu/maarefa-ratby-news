@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#8d1018">
+  <title>معرفة راتبي + الأخبار</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo-image" src="logo.webp" alt="شعار معرفة راتبي + الأخبار">
+      <div><strong>معرفة راتبي + الأخبار</strong><small>منصتك للأخبار والتواصل</small></div>
+    </div>
+    <a class="channel-link" href="https://whatsapp.com/channel/0029Vb6ouc3K5cDANJVzcH2R" target="_blank" rel="noopener">قناة واتساب</a>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <img class="hero-logo" src="logo.webp" alt="معرفة راتبي + الأخبار">\n      <div class="hero-mark">معرفة راتبي <span>+</span> الأخبار</div>
+      <p>مرحباً بك في منصة التواصل الخاصة بالقناة</p>
+      <div class="gold-line"></div>
+    </section>
+
+    <section class="panel" id="authPanel">
+      <div class="tabs">
+        <button class="tab active" id="loginTab" type="button">تسجيل الدخول</button>
+        <button class="tab" id="registerTab" type="button">إنشاء حساب عضو</button>
+        <button class="tab" id="adminTab" type="button">دخول المدير</button>
+      </div>
+      <form id="authForm">
+        <label id="nameLabel" class="hidden">الاسم الكامل
+          <input id="fullName" autocomplete="name" placeholder="اكتب اسمك الكامل">
+        </label>
+        <label id="phoneLabel">رقم الجوال
+          <input id="phone" inputmode="tel" autocomplete="tel" placeholder="مثال: 7XXXXXXXX">
+        </label>
+        <label id="emailLabel" class="hidden">البريد الإلكتروني للمدير
+          <input id="adminEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+        </label>
+        <label>الرقم السري
+          <input id="pin" type="password" inputmode="numeric" minlength="6" placeholder="أدخل الرقم السري" required>
+        </label>
+        <button class="primary" id="authSubmit" type="submit">دخول</button>
+        <p class="hint" id="authHint">أدخل رقم الجوال والرقم السري للمتابعة.</p>
+        <p class="status" id="authStatus" role="status"></p>
+      </form>
+      <p class="small-note">ملاحظة: تسجيل العضو هنا لا يتحقق من ملكية رقم الهاتف برسالة SMS.</p>
+    </section>
+
+    <section class="panel chat-panel hidden" id="chatPanel">
+      <div class="chat-head">
+        <div><strong>الدردشة العامة</strong><small id="whoami"></small></div>
+        <button class="text-button" id="logoutBtn" type="button">تسجيل الخروج</button>
+      </div>
+      <div id="adminControls" class="admin-controls hidden">
+        <span id="chatState">حالة الدردشة: غير محددة</span>
+        <button id="toggleChatBtn" class="gold-button" type="button">فتح / إغلاق الدردشة</button>
+      </div>
+      <div id="messages" class="messages"><p class="empty">لا توجد رسائل معروضة بعد.</p></div>
+      <form id="messageForm" class="message-form">
+        <input id="messageInput" placeholder="اكتب رسالتك..." autocomplete="off">
+        <button class="primary send" type="submit">إرسال</button>
+      </form>
+      <p class="status" id="chatStatus" role="status"></p>
+    </section>
+  </main>
+  <footer>© معرفة راتبي + الأخبار</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
