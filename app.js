@@ -80,9 +80,14 @@ onAuthStateChanged(auth, async (user) => {
   $("whoami").textContent = admin ? "المدير الرئيسي" : "عضو";
   $("adminControls").classList.toggle("hidden", !admin);
   if (admin) {
-    await ensureChatSettings();
+    // Show the management panel immediately, even if settings loading fails.
     $("membersAdmin").classList.remove("hidden");
     listenMembers();
+    try {
+      await ensureChatSettings();
+    } catch (error) {
+      showStatus("membersStatus", `تعذر قراءة إعدادات الدردشة: ${error.message}`);
+    }
   } else {
     $("membersAdmin").classList.add("hidden");
     if (unsubscribeMembers) { unsubscribeMembers(); unsubscribeMembers = null; }
