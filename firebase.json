@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "site": "maarefa-ratby-news-7e9a9",
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      ".git/**",
+      ".github/**"
+    ]
+  }
+}
