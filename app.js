@@ -140,9 +140,18 @@ function listenMembers() {
 function renderMembers() {
   const area = $("membersList");
   const term = $("memberSearch").value.trim().toLowerCase();
+  const activeCount = cachedMembers.filter((member) => member.isSuspended !== true).length;
+  const suspendedCount = cachedMembers.length - activeCount;
+  $("membersTotal").textContent = cachedMembers.length;
+  $("membersActive").textContent = activeCount;
+  $("membersSuspended").textContent = suspendedCount;
   const filtered = cachedMembers.filter((member) =>
     String(member.name || "").toLowerCase().includes(term) || String(member.phone || "").toLowerCase().includes(term)
-  );
+  ).sort((a, b) => {
+    const aDate = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : 0;
+    const bDate = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : 0;
+    return bDate - aDate;
+  });
   area.innerHTML = "";
   if (!filtered.length) {
     const empty = document.createElement("p");
@@ -151,34 +160,50 @@ function renderMembers() {
     area.appendChild(empty);
     return;
   }
-  filtered.forEach((member) => {
+  filtered.forEach((member, index) => {
     const card = document.createElement("article");
     card.className = "member-card";
+    const identity = document.createElement("div");
+    identity.className = "member-identity";
+    const avatar = document.createElement("div");
+    avatar.className = "member-avatar";
+    avatar.textContent = (member.name || "ع").trim().charAt(0).toUpperCase();
     const details = document.createElement("div");
     details.className = "member-details";
+    const heading = document.createElement("div");
+    heading.className = "member-heading";
     const name = document.createElement("strong");
     name.textContent = member.name || "بدون اسم";
+    const number = document.createElement("span");
+    number.className = "member-number";
+    number.textContent = String(index + 1).padStart(2, "0");
+    heading.append(name, number);
     const phone = document.createElement("span");
     phone.textContent = member.phone || "لا يوجد رقم";
+    const joined = document.createElement("span");
+    joined.className = "member-joined";
+    const date = member.createdAt?.toDate ? member.createdAt.toDate() : null;
+    joined.textContent = date ? "تاريخ الانضمام: " + new Intl.DateTimeFormat("ar", { dateStyle: "medium" }).format(date) : "تاريخ الانضمام: غير متوفر";
     const status = document.createElement("span");
     const suspended = member.isSuspended === true;
     status.className = suspended ? "member-status suspended" : "member-status active";
-    status.textContent = suspended ? "المراسلة معلّقة" : "نشط";
-    details.append(name, phone, status);
+    status.textContent = suspended ? "المراسلة معلّقة" : "عضو نشط";
+    details.append(heading, phone, joined, status);
+    identity.append(avatar, details);
     const actions = document.createElement("div");
     actions.className = "member-actions";
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "member-action";
-    toggle.textContent = suspended ? "إعادة تفعيل المراسلة" : "تعليق المراسلة";
+    toggle.textContent = suspended ? "إعادة التفعيل" : "تعليق المراسلة";
     toggle.addEventListener("click", () => changeMemberSuspension(member.id, !suspended));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "member-action danger";
-    remove.textContent = "حذف سجل العضو";
+    remove.textContent = "حذف السجل";
     remove.addEventListener("click", () => removeMemberRecord(member.id, member.name || member.phone || "هذا العضو"));
     actions.append(toggle, remove);
-    card.append(details, actions);
+    card.append(identity, actions);
     area.appendChild(card);
   });
 }
