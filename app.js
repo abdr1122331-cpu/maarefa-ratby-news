@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, chatOpen = true, cachedMembers = [];
+let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, chatOpen = true, cachedMembers = [];
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -69,6 +69,7 @@ $("authForm").addEventListener("submit", async (event) => {
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
+  stopPresence();
   const signedIn = !!user && !user.isAnonymous;
   $("authPanel").classList.toggle("hidden", signedIn);
   $("chatPanel").classList.toggle("hidden", !signedIn);
@@ -89,6 +90,7 @@ onAuthStateChanged(auth, async (user) => {
       showStatus("membersStatus", `تعذر قراءة إعدادات الدردشة: ${error.message}`);
     }
   } else {
+    startPresence(user.uid);
     $("membersAdmin").classList.add("hidden");
     if (unsubscribeMembers) { unsubscribeMembers(); unsubscribeMembers = null; }
     const memberSnap = await getDoc(doc(db, "members", user.uid));
@@ -128,6 +130,20 @@ $("toggleChatBtn").addEventListener("click", async () => {
     await refreshChatState();
   } catch (error) { showStatus("chatStatus", error.message); }
 });
+
+function startPresence(memberId) {
+  const updatePresence = async () => {
+    if (!currentUser || currentUser.uid !== memberId || currentUser.uid === ADMIN_UID) return;
+    try { await updateDoc(doc(db, "members", memberId), { lastSeen: serverTimestamp() }); }
+    catch (error) { console.warn("تعذر تحديث آخر ظهور:", error); }
+  };
+  updatePresence();
+  presenceTimer = setInterval(updatePresence, 45000);
+}
+
+function stopPresence() {
+  if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+}
 
 function listenMembers() {
   if (unsubscribeMembers) unsubscribeMembers();
@@ -187,8 +203,13 @@ function renderMembers() {
     const status = document.createElement("span");
     const suspended = member.isSuspended === true;
     status.className = suspended ? "member-status suspended" : "member-status active";
-    status.textContent = suspended ? "المراسلة معلّقة" : "عضو نشط";
-    details.append(heading, phone, joined, status);
+    status.textContent = suspended ? "المراسلة معلّقة" : "الحساب مفعّل";
+    const presence = document.createElement("span");
+    const lastSeen = member.lastSeen?.toDate ? member.lastSeen.toDate().getTime() : 0;
+    const online = !suspended && lastSeen > 0 && (Date.now() - lastSeen) <= 120000;
+    presence.className = online ? "member-presence online" : "member-presence offline";
+    presence.textContent = online ? "● متصل الآن" : "○ غير متصل";
+    details.append(heading, phone, joined, status, presence);
     identity.append(avatar, details);
     const actions = document.createElement("div");
     actions.className = "member-actions";
