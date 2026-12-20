@@ -8,5 +8,8 @@
       ".git/**",
       ".github/**"
     ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
   }
 }
