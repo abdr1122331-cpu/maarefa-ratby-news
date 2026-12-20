@@ -11,6 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Deploy Firestore security rules
+        uses: w9jds/firebase-action@v13.24.0
+        with:
+          args: deploy --only firestore:rules --project maarefa-ratby-news-7e9a9
+        env:
+          GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MAAREFA_RATBY_NEWS_7E9A9 }}
+
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
