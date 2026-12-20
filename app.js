@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, chatOpen = true, cachedMembers = [];
+let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [];
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -84,6 +84,7 @@ onAuthStateChanged(auth, async (user) => {
     // Show the management panel immediately, even if settings loading fails.
     $("membersAdmin").classList.remove("hidden");
     listenMembers();
+    presenceDisplayTimer = setInterval(() => renderMembers(), 30000);
     try {
       await ensureChatSettings();
     } catch (error) {
@@ -143,6 +144,7 @@ function startPresence(memberId) {
 
 function stopPresence() {
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  if (presenceDisplayTimer) { clearInterval(presenceDisplayTimer); presenceDisplayTimer = null; }
 }
 
 function listenMembers() {
