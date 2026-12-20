@@ -22,7 +22,8 @@ service cloud.firestore {
         && request.resource.data.get('isSuspended', false) == false;
       allow read: if signedIn() && (request.auth.uid == memberId || isAdmin());
       allow update: if isAdmin() || (signedIn() && request.auth.uid == memberId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'lastSeen'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSeen']) || request.resource.data.lastSeen is timestamp));
       allow delete: if isAdmin();
     }
 
