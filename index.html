@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261221-7">
+  <link rel="stylesheet" href="style.css?v=20261221-8">
 </head>
 <body>
   <header class="topbar">
@@ -80,6 +80,7 @@
         <p id="pinnedMessageText"></p>
         <button id="unpinMessageBtn" class="hidden" type="button">إلغاء التثبيت</button>
       </section>
+      <div class="message-search-wrap"><input id="messageSearch" type="search" placeholder="ابحث في آخر 100 رسالة..." aria-label="البحث في الرسائل"></div>
       <div id="messages" class="messages"><p class="empty">لا توجد رسائل معروضة بعد.</p></div>
       <div id="replyPreview" class="reply-preview hidden"><div><strong>الرد على</strong><span id="replyPreviewText"></span></div><button id="cancelReply" type="button" aria-label="إلغاء الرد">×</button></div>
       <form id="messageForm" class="message-form">
@@ -90,6 +91,6 @@
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261221-7"></script>
+  <script type="module" src="app.js?v=20261221-8"></script>
 </body>
 </html>
