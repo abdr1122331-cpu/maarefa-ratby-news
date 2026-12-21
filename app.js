@@ -333,7 +333,7 @@ function listenMessages() {
       reply.textContent = "رد";
       reply.addEventListener("click", () => selectReply(item.id, data));
       actions.appendChild(reply);
-      if (currentUser?.uid === ADMIN_UID) {
+      if (currentUser?.uid === ADMIN_UID || currentUser?.uid === data.uid) {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.textContent = "تعديل";
