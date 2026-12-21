@@ -81,8 +81,11 @@ onAuthStateChanged(auth, async (user) => {
   $("whoami").textContent = admin ? "المدير الرئيسي" : "عضو";
   $("adminControls").classList.toggle("hidden", !admin);
   if (admin) {
-    // Show the management panel immediately, even if settings loading fails.
-    $("membersAdmin").classList.remove("hidden");
+    // Keep the main dashboard compact; open the full member list only on request.
+    $("membersToolbar").classList.remove("hidden");
+    $("membersAdmin").classList.add("hidden");
+    $("membersToggle").setAttribute("aria-expanded", "false");
+    $("membersToggleIcon").textContent = "＋";
     listenMembers();
     presenceDisplayTimer = setInterval(() => renderMembers(), 30000);
     try {
@@ -92,6 +95,7 @@ onAuthStateChanged(auth, async (user) => {
     }
   } else {
     startPresence(user.uid);
+    $("membersToolbar").classList.add("hidden");
     $("membersAdmin").classList.add("hidden");
     if (unsubscribeMembers) { unsubscribeMembers(); unsubscribeMembers = null; }
     const memberSnap = await getDoc(doc(db, "members", user.uid));
@@ -146,6 +150,14 @@ function stopPresence() {
   if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
   if (presenceDisplayTimer) { clearInterval(presenceDisplayTimer); presenceDisplayTimer = null; }
 }
+
+$("membersToggle").addEventListener("click", () => {
+  if (currentUser?.uid !== ADMIN_UID) return;
+  const opening = $("membersAdmin").classList.contains("hidden");
+  $("membersAdmin").classList.toggle("hidden", !opening);
+  $("membersToggle").setAttribute("aria-expanded", String(opening));
+  $("membersToggleIcon").textContent = opening ? "－" : "＋";
+});
 
 function listenMembers() {
   if (unsubscribeMembers) unsubscribeMembers();
