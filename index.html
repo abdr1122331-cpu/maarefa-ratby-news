@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261221-4">
+  <link rel="stylesheet" href="style.css?v=20261221-5">
 </head>
 <body>
   <header class="topbar">
@@ -59,6 +59,7 @@
         <span id="chatState">حالة الدردشة: غير محددة</span>
         <button id="toggleChatBtn" class="gold-button" type="button">فتح / إغلاق الدردشة</button>
       </div>
+      <div class="members-toolbar hidden" id="membersToolbar"><button class="members-toggle" id="membersToggle" type="button" aria-expanded="false">إدارة الأعضاء <span id="membersToggleIcon">＋</span></button><small>عرض قائمة المشتركين وإدارتهم</small></div>
       <section id="membersAdmin" class="members-admin hidden">
         <h3>إدارة المشتركين</h3>
         <p class="hint">يمكنك تعليق مراسلة العضو أو إعادة تفعيلها. حذف السجل يزيل بيانات العضوية من قاعدة البيانات، لكنه لا يحذف حساب تسجيل الدخول من Firebase Authentication.</p>
@@ -82,6 +83,6 @@
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261221-4"></script>
+  <script type="module" src="app.js?v=20261221-5"></script>
 </body>
 </html>
