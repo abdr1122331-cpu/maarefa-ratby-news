@@ -72,3 +72,12 @@ footer{text-align:center;color:#8a7770;font-size:11px;padding:18px}
 .reply-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;background:#fff4d9;border-top:1px solid #eadcc9}
 .reply-preview>div{display:grid;gap:3px;min-width:0}.reply-preview strong{font-size:11px;color:#8d1018}.reply-preview span{font-size:11px;color:#65584e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .reply-preview button{border:0;background:transparent;color:#8d1018;font-size:22px;cursor:pointer}
+
+
+/* Pinned channel announcement */
+.pinned-message{margin:12px 14px 0;padding:12px 14px;border:1px solid #dfc58e;border-right:4px solid #b58a37;border-radius:12px;background:linear-gradient(120deg,#fff8e6,#fffdf8)}
+.pinned-mark{font-size:11px;font-weight:bold;color:#8d1018;margin-bottom:6px}
+.pinned-message strong{display:block;font-size:12px;color:#62451d}
+.pinned-message p{margin:5px 0 8px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;color:#493b32}
+.pinned-message button{border:1px solid #e2bcbc;border-radius:8px;padding:6px 10px;background:#fff2f2;color:#a51e28;font:inherit;font-size:11px;font-weight:bold}
+.message-actions button:disabled{opacity:.55;cursor:default}
