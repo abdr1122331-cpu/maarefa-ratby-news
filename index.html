@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261221-5">
+  <link rel="stylesheet" href="style.css?v=20261221-6">
 </head>
 <body>
   <header class="topbar">
@@ -75,6 +75,7 @@
         <p class="status" id="membersStatus" role="status"></p>
       </section>
       <div id="messages" class="messages"><p class="empty">لا توجد رسائل معروضة بعد.</p></div>
+      <div id="replyPreview" class="reply-preview hidden"><div><strong>الرد على</strong><span id="replyPreviewText"></span></div><button id="cancelReply" type="button" aria-label="إلغاء الرد">×</button></div>
       <form id="messageForm" class="message-form">
         <input id="messageInput" placeholder="اكتب رسالتك..." autocomplete="off">
         <button class="primary send" type="submit">إرسال</button>
@@ -83,6 +84,6 @@
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261221-5"></script>
+  <script type="module" src="app.js?v=20261221-6"></script>
 </body>
 </html>
