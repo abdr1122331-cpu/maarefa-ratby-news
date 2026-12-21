@@ -372,17 +372,43 @@ async function removeMessage(id) {
   catch (error) { showStatus("chatStatus", "تعذر حذف الرسالة: " + error.message); }
 }
 
+function filterMessages() {
+  const term = $("messageSearch").value.trim().toLocaleLowerCase();
+  const bubbles = [...$("messages").querySelectorAll(".bubble")];
+  let shown = 0;
+  bubbles.forEach((bubble) => {
+    const match = !term || (bubble.dataset.search || "").includes(term);
+    bubble.classList.toggle("search-hidden", !match);
+    if (match) shown++;
+  });
+  let note = $("messageSearchEmpty");
+  if (term && bubbles.length && shown === 0) {
+    if (!note) {
+      note = document.createElement("p");
+      note.id = "messageSearchEmpty";
+      note.className = "empty search-empty";
+      note.textContent = "لا توجد رسائل تطابق البحث ضمن آخر 100 رسالة.";
+      $("messages").appendChild(note);
+    }
+    note.classList.remove("hidden");
+  } else if (note) {
+    note.classList.add("hidden");
+  }
+}
+$("messageSearch").addEventListener("input", filterMessages);
+
 function listenMessages() {
   if (unsubscribeMessages) unsubscribeMessages();
-  const q = query(collection(db, "messages"), orderBy("createdAt", "asc"), limit(100));
+  const q = query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(100));
   unsubscribeMessages = onSnapshot(q, (snapshot) => {
     const area = $("messages");
     area.innerHTML = "";
     if (snapshot.empty) { area.innerHTML = '<p class="empty">لا توجد رسائل بعد. كن أول من يشارك.</p>'; return; }
-    snapshot.forEach((item) => {
+    [...snapshot.docs].reverse().forEach((item) => {
       const data = item.data();
       const bubble = document.createElement("div");
       bubble.className = "bubble";
+      bubble.dataset.search = `${data.name || "عضو"} ${data.text || ""}`.toLocaleLowerCase();
       const body = document.createElement("span");
       body.className = "bubble-body";
       body.textContent = data.text || "";
@@ -436,7 +462,8 @@ function listenMessages() {
       bubble.appendChild(actions);
       area.appendChild(bubble);
     });
-    area.scrollTop = area.scrollHeight;
+    filterMessages();
+    if (!$("messageSearch").value.trim()) area.scrollTop = area.scrollHeight;
   }, (error) => showStatus("chatStatus", error.message));
 }
 $("messageForm").addEventListener("submit", async (event) => {
