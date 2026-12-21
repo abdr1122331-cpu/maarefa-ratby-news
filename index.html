@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261221-6">
+  <link rel="stylesheet" href="style.css?v=20261221-7">
 </head>
 <body>
   <header class="topbar">
@@ -74,6 +74,12 @@
         <div id="membersList" class="members-list"><p class="empty-members">جارٍ تحميل المشتركين...</p></div>
         <p class="status" id="membersStatus" role="status"></p>
       </section>
+      <section id="pinnedMessage" class="pinned-message hidden" aria-live="polite">
+        <div class="pinned-mark">📌 رسالة مثبتة للجميع</div>
+        <strong id="pinnedMessageAuthor">إعلان القناة</strong>
+        <p id="pinnedMessageText"></p>
+        <button id="unpinMessageBtn" class="hidden" type="button">إلغاء التثبيت</button>
+      </section>
       <div id="messages" class="messages"><p class="empty">لا توجد رسائل معروضة بعد.</p></div>
       <div id="replyPreview" class="reply-preview hidden"><div><strong>الرد على</strong><span id="replyPreviewText"></span></div><button id="cancelReply" type="button" aria-label="إلغاء الرد">×</button></div>
       <form id="messageForm" class="message-form">
@@ -84,6 +90,6 @@
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261221-6"></script>
+  <script type="module" src="app.js?v=20261221-7"></script>
 </body>
 </html>
