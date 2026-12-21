@@ -18,9 +18,9 @@ jobs:
         env:
           GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MAAREFA_RATBY_NEWS_7E9A9 }}
 
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Deploy Firebase Hosting
+        uses: w9jds/firebase-action@v13.24.0
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MAAREFA_RATBY_NEWS_7E9A9 }}
-          channelId: live
-          projectId: maarefa-ratby-news-7e9a9
+          args: deploy --only hosting --project maarefa-ratby-news-7e9a9
+        env:
+          GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MAAREFA_RATBY_NEWS_7E9A9 }}
