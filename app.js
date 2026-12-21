@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null;
+let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, unsubscribeChatSettings = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null, pinnedMessage = null;
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -106,6 +106,7 @@ onAuthStateChanged(auth, async (user) => {
     }
   }
   await refreshChatState();
+  listenChatSettings();
   listenMessages();
 });
 
@@ -114,11 +115,67 @@ async function ensureChatSettings() {
   const snap = await getDoc(ref);
   if (!snap.exists()) await setDoc(ref, { isOpen: true });
 }
+function renderPinnedMessage() {
+  const area = $("pinnedMessage");
+  if (!area) return;
+  area.classList.toggle("hidden", !pinnedMessage);
+  if (!pinnedMessage) return;
+  $("pinnedMessageText").textContent = pinnedMessage.text || "";
+  $("pinnedMessageAuthor").textContent = pinnedMessage.name || "إعلان مثبت";
+  $("unpinMessageBtn").classList.toggle("hidden", currentUser?.uid !== ADMIN_UID);
+}
+function listenChatSettings() {
+  if (unsubscribeChatSettings) unsubscribeChatSettings();
+  unsubscribeChatSettings = onSnapshot(doc(db, "settings", "chat"), (snap) => {
+    const settings = snap.exists() ? snap.data() : {};
+    chatOpen = settings.isOpen === true;
+    pinnedMessage = settings.pinnedMessage || null;
+    $("chatState").textContent = `حالة الدردشة: ${chatOpen ? "مفتوحة" : "مغلقة"}`;
+    $("toggleChatBtn").textContent = chatOpen ? "إغلاق الدردشة للجميع" : "فتح الدردشة للجميع";
+    renderPinnedMessage();
+    refreshMessageInputState();
+  }, (error) => showStatus("chatStatus", "تعذر تحديث إعدادات الدردشة: " + error.message));
+}
+async function pinMessage(id, data) {
+  if (currentUser?.uid !== ADMIN_UID) return;
+  try {
+    await setDoc(doc(db, "settings", "chat"), {
+      pinnedMessage: { id, text: data.text || "", name: data.name || "عضو", pinnedAt: serverTimestamp() }
+    }, { merge: true });
+    showStatus("chatStatus", "تم تثبيت الرسالة للجميع.");
+  } catch (error) { showStatus("chatStatus", "تعذر تثبيت الرسالة: " + error.message); }
+}
+async function unpinMessage() {
+  if (currentUser?.uid !== ADMIN_UID) return;
+  try {
+    await updateDoc(doc(db, "settings", "chat"), { pinnedMessage: null });
+    showStatus("chatStatus", "تم إلغاء تثبيت الرسالة.");
+  } catch (error) { showStatus("chatStatus", "تعذر إلغاء التثبيت: " + error.message); }
+}
+$("unpinMessageBtn").addEventListener("click", unpinMessage);
+
+function refreshMessageInputState() {
+  const input = $("messageInput");
+  if (!input || !currentUser) return;
+  const apply = async () => {
+    let suspended = false;
+    if (currentUser.uid !== ADMIN_UID) {
+      const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
+      suspended = !memberSnap.exists() || memberSnap.data().isSuspended === true;
+    }
+    input.disabled = !chatOpen || suspended;
+    $("messageForm").querySelector("button").disabled = !chatOpen || suspended;
+    if (suspended && currentUser.uid !== ADMIN_UID) showStatus("chatStatus", "تم تعليق المراسلة لهذا الحساب من الإدارة.");
+  };
+  apply();
+}
 async function refreshChatState() {
   const snap = await getDoc(doc(db, "settings", "chat"));
   chatOpen = snap.exists() ? snap.data().isOpen === true : false;
   $("chatState").textContent = `حالة الدردشة: ${chatOpen ? "مفتوحة" : "مغلقة"}`;
   $("toggleChatBtn").textContent = chatOpen ? "إغلاق الدردشة للجميع" : "فتح الدردشة للجميع";
+  pinnedMessage = snap.exists() ? (snap.data().pinnedMessage || null) : null;
+  renderPinnedMessage();
   let suspended = false;
   if (currentUser && currentUser.uid !== ADMIN_UID) {
     const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
@@ -275,6 +332,23 @@ function selectReply(id, data) {
   $("replyPreview").classList.remove("hidden");
   $("messageInput").focus();
 }
+async function copyMessage(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const helper = document.createElement("textarea");
+      helper.value = text;
+      helper.style.position = "fixed";
+      helper.style.opacity = "0";
+      document.body.appendChild(helper);
+      helper.select();
+      document.execCommand("copy");
+      helper.remove();
+    }
+    showStatus("chatStatus", "تم نسخ الرسالة.");
+  } catch (error) { showStatus("chatStatus", "تعذر نسخ الرسالة على هذا الجهاز."); }
+}
 function clearReply() {
   selectedReply = null;
   $("replyPreview").classList.add("hidden");
@@ -324,7 +398,8 @@ function listenMessages() {
       }
       const meta = document.createElement("small");
       meta.className = "meta";
-      meta.textContent = (data.name || "عضو") + (data.editedAt ? " · تم التعديل" : "");
+      const sentAt = data.createdAt?.toDate ? new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(data.createdAt.toDate()) : "";
+      meta.textContent = (data.name || "عضو") + (sentAt ? " · " + sentAt : "") + (data.editedAt ? " · تم التعديل" : "");
       bubble.append(body, meta);
       const actions = document.createElement("div");
       actions.className = "message-actions";
@@ -333,6 +408,19 @@ function listenMessages() {
       reply.textContent = "رد";
       reply.addEventListener("click", () => selectReply(item.id, data));
       actions.appendChild(reply);
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "نسخ";
+      copy.addEventListener("click", () => copyMessage(data.text || ""));
+      actions.appendChild(copy);
+      if (currentUser?.uid === ADMIN_UID) {
+        const pin = document.createElement("button");
+        pin.type = "button";
+        pin.textContent = pinnedMessage?.id === item.id ? "مثبتة" : "تثبيت";
+        pin.disabled = pinnedMessage?.id === item.id;
+        pin.addEventListener("click", () => pinMessage(item.id, data));
+        actions.appendChild(pin);
+      }
       if (currentUser?.uid === ADMIN_UID || currentUser?.uid === data.uid) {
         const edit = document.createElement("button");
         edit.type = "button";
