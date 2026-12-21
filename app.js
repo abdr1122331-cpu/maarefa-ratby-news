@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [];
+let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null;
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -268,6 +268,36 @@ async function removeMemberRecord(memberId, displayName) {
   } catch (error) { showStatus("membersStatus", `تعذر حذف السجل: ${error.message}`); }
 }
 
+
+function selectReply(id, data) {
+  selectedReply = { id, text: data.text || "", name: data.name || "عضو" };
+  $("replyPreviewText").textContent = selectedReply.name + ": " + selectedReply.text;
+  $("replyPreview").classList.remove("hidden");
+  $("messageInput").focus();
+}
+function clearReply() {
+  selectedReply = null;
+  $("replyPreview").classList.add("hidden");
+  $("replyPreviewText").textContent = "";
+}
+$("cancelReply").addEventListener("click", clearReply);
+
+async function editMessage(id, data) {
+  if (!currentUser || (currentUser.uid !== ADMIN_UID && currentUser.uid !== data.uid)) return;
+  const revised = prompt("اكتب نص الرسالة بعد التعديل:", data.text || "");
+  if (revised === null) return;
+  const text = revised.trim();
+  if (!text) return showStatus("chatStatus", "لا يمكن حفظ رسالة فارغة.");
+  if (text.length > 2000) return showStatus("chatStatus", "الحد الأقصى للرسالة 2000 حرف.");
+  try { await updateDoc(doc(db, "messages", id), { text, editedAt: serverTimestamp() }); }
+  catch (error) { showStatus("chatStatus", "تعذر تعديل الرسالة: " + error.message); }
+}
+async function removeMessage(id) {
+  if (!currentUser || !confirm("هل تريد حذف هذه الرسالة نهائيًا من الدردشة؟")) return;
+  try { await deleteDoc(doc(db, "messages", id)); }
+  catch (error) { showStatus("chatStatus", "تعذر حذف الرسالة: " + error.message); }
+}
+
 function listenMessages() {
   if (unsubscribeMessages) unsubscribeMessages();
   const q = query(collection(db, "messages"), orderBy("createdAt", "asc"), limit(100));
@@ -280,11 +310,42 @@ function listenMessages() {
       const bubble = document.createElement("div");
       bubble.className = "bubble";
       const body = document.createElement("span");
+      body.className = "bubble-body";
       body.textContent = data.text || "";
+      if (data.replyTo && data.replyTo.text) {
+        const quoted = document.createElement("div");
+        quoted.className = "reply-quote";
+        const quotedName = document.createElement("strong");
+        quotedName.textContent = data.replyTo.name || "رسالة";
+        const quotedText = document.createElement("span");
+        quotedText.textContent = data.replyTo.text;
+        quoted.append(quotedName, quotedText);
+        bubble.appendChild(quoted);
+      }
       const meta = document.createElement("small");
       meta.className = "meta";
-      meta.textContent = data.name || "عضو";
+      meta.textContent = (data.name || "عضو") + (data.editedAt ? " · تم التعديل" : "");
       bubble.append(body, meta);
+      const actions = document.createElement("div");
+      actions.className = "message-actions";
+      const reply = document.createElement("button");
+      reply.type = "button";
+      reply.textContent = "رد";
+      reply.addEventListener("click", () => selectReply(item.id, data));
+      actions.appendChild(reply);
+      if (currentUser && (currentUser.uid === ADMIN_UID || currentUser.uid === data.uid)) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.textContent = "تعديل";
+        edit.addEventListener("click", () => editMessage(item.id, data));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "حذف";
+        remove.className = "danger";
+        remove.addEventListener("click", () => removeMessage(item.id));
+        actions.append(edit, remove);
+      }
+      bubble.appendChild(actions);
       area.appendChild(bubble);
     });
     area.scrollTop = area.scrollHeight;
@@ -304,8 +365,11 @@ $("messageForm").addEventListener("submit", async (event) => {
     }
     const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
     const name = currentUser.uid === ADMIN_UID ? "المدير" : (memberSnap.data()?.name || "عضو");
-    await addDoc(collection(db, "messages"), { text, name, uid: currentUser.uid, createdAt: serverTimestamp() });
+    const messageData = { text, name, uid: currentUser.uid, createdAt: serverTimestamp() };
+    if (selectedReply) messageData.replyTo = { id: selectedReply.id, text: selectedReply.text, name: selectedReply.name || "عضو" };
+    await addDoc(collection(db, "messages"), messageData);
     $("messageInput").value = "";
+    clearReply();
     showStatus("chatStatus", "");
   } catch (error) { showStatus("chatStatus", error.message); }
 });
