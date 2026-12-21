@@ -49,3 +49,8 @@ footer{text-align:center;color:#8a7770;font-size:11px;padding:18px}
 @media(max-width:460px){.member-card{align-items:stretch;flex-direction:column}.member-actions{display:grid;grid-template-columns:1fr 1fr}.member-action{white-space:normal}.member-identity{align-items:flex-start}.member-avatar{width:38px;height:38px;flex-basis:38px}}
 
 .member-details .member-presence{font-size:11px;font-weight:bold}.member-presence.online{color:#16834a}.member-presence.offline{color:#8a8580}
+
+/* Four live member statistics */
+.members-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.member-stat.online-stat strong{color:#16834a}
+@media(max-width:460px){.members-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
