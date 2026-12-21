@@ -160,7 +160,13 @@ function renderMembers() {
   const term = $("memberSearch").value.trim().toLowerCase();
   const activeCount = cachedMembers.filter((member) => member.isSuspended !== true).length;
   const suspendedCount = cachedMembers.length - activeCount;
+  const now = Date.now();
+  const onlineCount = cachedMembers.filter((member) => {
+    const lastSeen = member.lastSeen?.toDate ? member.lastSeen.toDate().getTime() : 0;
+    return member.isSuspended !== true && lastSeen > 0 && (now - lastSeen) <= 120000;
+  }).length;
   $("membersTotal").textContent = cachedMembers.length;
+  $("membersOnline").textContent = onlineCount;
   $("membersActive").textContent = activeCount;
   $("membersSuspended").textContent = suspendedCount;
   const filtered = cachedMembers.filter((member) =>
