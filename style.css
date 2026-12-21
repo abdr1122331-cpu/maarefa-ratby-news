@@ -63,3 +63,12 @@ footer{text-align:center;color:#8a7770;font-size:11px;padding:18px}
 .members-toggle span{font-size:18px;line-height:1}
 .members-admin{border-bottom:1px solid #eadcc9}
 @media(max-width:420px){.members-toolbar{align-items:flex-start;flex-direction:column}}
+
+.message-actions{display:flex;gap:6px;margin-top:7px;justify-content:flex-start}
+.message-actions button{border:1px solid #dfc99f;border-radius:7px;background:#fffaf0;color:#73531d;padding:4px 9px;font:inherit;font-size:10px;cursor:pointer}
+.message-actions button.danger{color:#a51e28;border-color:#e5bcbc;background:#fff3f3}
+.reply-quote{display:grid;gap:3px;padding:7px 9px;margin-bottom:7px;border-right:3px solid #b58a37;border-radius:7px;background:#fff8e8;font-size:11px}
+.reply-quote strong{color:#8d1018}.reply-quote span{color:#6e6258;overflow-wrap:anywhere}
+.reply-preview{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;background:#fff4d9;border-top:1px solid #eadcc9}
+.reply-preview>div{display:grid;gap:3px;min-width:0}.reply-preview strong{font-size:11px;color:#8d1018}.reply-preview span{font-size:11px;color:#65584e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reply-preview button{border:0;background:transparent;color:#8d1018;font-size:22px;cursor:pointer}
