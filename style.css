@@ -54,3 +54,12 @@ footer{text-align:center;color:#8a7770;font-size:11px;padding:18px}
 .members-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 .member-stat.online-stat strong{color:#16834a}
 @media(max-width:460px){.members-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Collapsible member management keeps the admin dashboard uncluttered */
+.members-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;background:#fffaf0;border-bottom:1px solid #eadcc9}
+.members-toolbar small{font-size:11px;color:var(--muted)}
+.members-toggle{display:flex;align-items:center;gap:10px;border:1px solid #d8bd83;border-radius:11px;padding:10px 14px;background:linear-gradient(110deg,#fff6df,#f6e7c4);color:#65420e;font:inherit;font-size:13px;font-weight:bold;cursor:pointer}
+.members-toggle span{font-size:18px;line-height:1}
+.members-admin{border-bottom:1px solid #eadcc9}
+@media(max-width:420px){.members-toolbar{align-items:flex-start;flex-direction:column}}
