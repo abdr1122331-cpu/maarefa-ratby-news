@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261222-1">
+  <link rel="stylesheet" href="style.css?v=20261222-2">
 </head>
 <body>
   <header class="topbar">
@@ -58,7 +58,17 @@
       <nav class="section-nav" id="sectionNav" aria-label="أقسام المنصة">
         <button type="button" class="section-tab active" id="chatNav">💬 الدردشة</button>
         <button type="button" class="section-tab" id="profileNav">👤 ملفي الشخصي</button>
+        <button type="button" class="section-tab" id="privateNav">✉️ مراسلات خاصة</button>
       </nav>
+      <section class="private-panel hidden" id="privatePanel">
+        <div class="profile-title"><div><h3 id="privateTitle">المراسلات الخاصة</h3><p id="privateHint">تواصل خاص مع مدير القناة.</p></div></div>
+        <div id="privateInbox" class="private-inbox"></div>
+        <div id="privateThread" class="private-thread hidden">
+          <div id="privateMessages" class="private-messages"><p class="empty">اختر محادثة للبدء.</p></div>
+          <form id="privateMessageForm" class="message-form"><input id="privateMessageInput" maxlength="2000" placeholder="اكتب رسالة خاصة..." autocomplete="off"><button class="primary send" type="submit">إرسال</button></form>
+        </div>
+        <p class="status" id="privateStatus" role="status"></p>
+      </section>
       <section class="profile-panel hidden" id="profilePanel">
         <div class="profile-title"><div><h3>ملفي الشخصي</h3><p>تحكم في الاسم والصورة الرمزية الظاهرة للمشتركين.</p></div><div class="profile-avatar-preview" id="profileAvatarPreview">🙂</div></div>
         <form id="profileForm">
@@ -112,6 +122,6 @@
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261222-1"></script>
+  <script type="module" src="app.js?v=20261222-2"></script>
 </body>
 </html>
