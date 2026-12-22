@@ -136,3 +136,20 @@ body.theme-dark{--cream:#17191d;--ink:#ece7df;--muted:#aaa29a;background:radial-
 .theme-dark .reply-quote span,.theme-dark .pinned-message p,.theme-dark .profile-title p,.theme-dark .profile-note{color:#d1c5b5}
 .theme-dark .message-actions button{background:#30333a;color:#f2dcae;border-color:#66583e}
 .theme-dark .empty,.theme-dark footer{color:#b0a69b}
+
+
+/* Private member-admin conversations */
+.private-panel{padding:18px;background:#fffdf9}
+.private-inbox{display:grid;gap:8px;margin:12px 0}
+.private-inbox-item{width:100%;text-align:right;border:1px solid #e4d4b9;border-radius:11px;padding:12px;background:#fff8eb;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.private-thread{border:1px solid #eadcc9;border-radius:13px;overflow:hidden}
+.private-messages{height: min(48vh,390px);min-height:230px;overflow:auto;padding:12px;background:#fffaf2}
+.private-bubble{max-width:86%;width:max-content;margin:8px auto 8px 0;padding:10px 12px;border:1px solid #ead7b4;border-radius:13px 13px 4px 13px;background:#f6e9d1;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.private-bubble.mine{margin:8px 0 8px auto;background:#f2e0e1;border-color:#dfbfc1;border-radius:13px 13px 13px 4px}
+.private-bubble small{display:block;margin-top:4px;color:#87786a;font-size:10px}
+.private-member-action{background:#f4e5c5}
+.theme-dark .private-panel,.theme-dark .private-messages{background:#202329;color:var(--ink)}
+.theme-dark .private-inbox-item{background:#30333a;color:#f2e8d8;border-color:#55515a}
+.theme-dark .private-bubble{background:#393128;color:#f6eee2;border-color:#655238}
+.theme-dark .private-bubble.mine{background:#4a3034;border-color:#765057}
+@media(max-width:520px){.private-panel{padding:13px}.private-messages{height:50vh}.private-bubble{max-width:94%}.section-nav{flex-wrap:wrap}.section-tab{min-width:30%}}
