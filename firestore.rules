@@ -93,6 +93,7 @@ service cloud.firestore {
         }
         allow read: if isParticipant();
         allow create: if isParticipant()
+          && (isAdmin() || memberCanMessage())
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
