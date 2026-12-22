@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#8d1018">
   <title>معرفة راتبي + الأخبار</title>
-  <link rel="stylesheet" href="style.css?v=20261221-8">
+  <link rel="stylesheet" href="style.css?v=20261222-1">
 </head>
 <body>
   <header class="topbar">
@@ -13,7 +13,7 @@
       <img class="logo-image" src="logo.webp" alt="شعار معرفة راتبي + الأخبار">
       <div><strong>معرفة راتبي + الأخبار</strong><small>منصتك للأخبار والتواصل</small></div>
     </div>
-    <a class="channel-link" href="https://whatsapp.com/channel/0029Vb6ouc3K5cDANJVzcH2R" target="_blank" rel="noopener">قناة واتساب</a>
+    <div class="topbar-actions"><button class="theme-toggle" id="themeToggle" type="button" aria-label="تبديل المظهر">🌙 الوضع الليلي</button><a class="channel-link" href="https://whatsapp.com/channel/0029Vb6ouc3K5cDANJVzcH2R" target="_blank" rel="noopener">قناة واتساب</a></div>
   </header>
 
   <main class="shell">
@@ -55,6 +55,26 @@
         <div><strong>الدردشة العامة</strong><small id="whoami"></small></div>
         <button class="text-button" id="logoutBtn" type="button">تسجيل الخروج</button>
       </div>
+      <nav class="section-nav" id="sectionNav" aria-label="أقسام المنصة">
+        <button type="button" class="section-tab active" id="chatNav">💬 الدردشة</button>
+        <button type="button" class="section-tab" id="profileNav">👤 ملفي الشخصي</button>
+      </nav>
+      <section class="profile-panel hidden" id="profilePanel">
+        <div class="profile-title"><div><h3>ملفي الشخصي</h3><p>تحكم في الاسم والصورة الرمزية الظاهرة للمشتركين.</p></div><div class="profile-avatar-preview" id="profileAvatarPreview">🙂</div></div>
+        <form id="profileForm">
+          <label>الاسم الظاهر في الدردشة<input id="profileName" maxlength="50" autocomplete="name" placeholder="اكتب اسمك"></label>
+          <label>الصورة الرمزية
+            <select id="profileAvatar">
+              <option value="🙂">🙂 مبتسم</option><option value="😀">😀 سعيد</option><option value="😎">😎 أنيق</option><option value="🌟">🌟 نجمة</option><option value="👑">👑 تاج</option><option value="🦋">🦋 فراشة</option><option value="🌹">🌹 وردة</option><option value="⚡">⚡ برق</option><option value="🎓">🎓 تخرج</option><option value="💬">💬 محادثة</option>
+            </select>
+          </label>
+          <label>رقم الجوال<input id="profilePhone" readonly aria-readonly="true"></label>
+          <button class="primary profile-save" type="submit">حفظ التعديلات</button>
+          <p class="status" id="profileStatus" role="status"></p>
+        </form>
+        <p class="profile-note">يمكنك تعديل اسمك وصورتك الرمزية فقط. رقم الجوال وبيانات الدخول محمية.</p>
+      </section>
+      <div id="chatContent">
       <div id="adminControls" class="admin-controls hidden">
         <span id="chatState">حالة الدردشة: غير محددة</span>
         <button id="toggleChatBtn" class="gold-button" type="button">فتح / إغلاق الدردشة</button>
@@ -88,9 +108,10 @@
         <button class="primary send" type="submit">إرسال</button>
       </form>
       <p class="status" id="chatStatus" role="status"></p>
+      </div>
     </section>
   </main>
   <footer>© معرفة راتبي + الأخبار</footer>
-  <script type="module" src="app.js?v=20261221-8"></script>
+  <script type="module" src="app.js?v=20261222-1"></script>
 </body>
 </html>
