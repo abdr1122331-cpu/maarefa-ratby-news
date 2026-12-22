@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, currentProfile = null, unsubscribeMessages = null, unsubscribeMembers = null, unsubscribeChatSettings = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null, pinnedMessage = null;
+let registerMode = false, adminMode = false, currentUser = null, currentProfile = null, unsubscribeMessages = null, unsubscribeMembers = null, unsubscribeChatSettings = null, unsubscribePrivateInbox = null, unsubscribePrivateMessages = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null, pinnedMessage = null, selectedPrivateMemberId = null;
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -75,6 +75,8 @@ onAuthStateChanged(auth, async (user) => {
   $("chatPanel").classList.toggle("hidden", !signedIn);
   if (!signedIn) {
     if (unsubscribeMessages) unsubscribeMessages();
+    if (unsubscribePrivateInbox) { unsubscribePrivateInbox(); unsubscribePrivateInbox = null; }
+    if (unsubscribePrivateMessages) { unsubscribePrivateMessages(); unsubscribePrivateMessages = null; }
     currentProfile = null;
     return;
   }
@@ -117,6 +119,7 @@ onAuthStateChanged(auth, async (user) => {
   await refreshChatState();
   listenChatSettings();
   listenMessages();
+  listenPrivateInbox();
 });
 
 
@@ -149,14 +152,19 @@ $("chatNav").addEventListener("click", () => {
   $("profilePanel").classList.add("hidden");
   $("chatNav").classList.add("active");
   $("profileNav").classList.remove("active");
+  $("privateNav").classList.remove("active");
+  $("privatePanel").classList.add("hidden");
 });
 $("profileNav").addEventListener("click", () => {
   $("chatContent").classList.add("hidden");
   $("profilePanel").classList.remove("hidden");
   $("profileNav").classList.add("active");
   $("chatNav").classList.remove("active");
+  $("privateNav").classList.remove("active");
+  $("privatePanel").classList.add("hidden");
   renderProfile();
 });
+$("privateNav").addEventListener("click", () => openPrivateSection());
 $("profileForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!currentUser || currentUser.uid === ADMIN_UID) return;
@@ -274,6 +282,129 @@ $("toggleChatBtn").addEventListener("click", async () => {
   } catch (error) { showStatus("chatStatus", error.message); }
 });
 
+
+function showPrivatePanel() {
+  $("chatContent").classList.add("hidden");
+  $("profilePanel").classList.add("hidden");
+  $("privatePanel").classList.remove("hidden");
+  $("chatNav").classList.remove("active");
+  $("profileNav").classList.remove("active");
+  $("privateNav").classList.add("active");
+}
+function listenPrivateInbox() {
+  if (unsubscribePrivateInbox) unsubscribePrivateInbox();
+  if (currentUser?.uid === ADMIN_UID) {
+    const inboxQuery = query(collection(db, "privateChats"), orderBy("updatedAt", "desc"));
+    unsubscribePrivateInbox = onSnapshot(inboxQuery, (snapshot) => {
+      const area = $("privateInbox");
+      area.innerHTML = "";
+      if (snapshot.empty) {
+        area.textContent = "لا توجد مراسلات خاصة حتى الآن.";
+        return;
+      }
+      snapshot.forEach((item) => {
+        const data = item.data();
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "private-inbox-item";
+        button.textContent = (data.memberName || "عضو") + " — " + (data.lastMessage || "ابدأ المحادثة");
+        button.addEventListener("click", () => openPrivateChat(item.id, data.memberName || "عضو"));
+        area.appendChild(button);
+      });
+    }, (error) => showStatus("privateStatus", "تعذر تحميل المراسلات: " + error.message));
+  } else {
+    $("privateInbox").textContent = "محادثتك الخاصة مع مدير القناة.";
+  }
+}
+function openPrivateSection() {
+  if (!currentUser) return;
+  showPrivatePanel();
+  if (currentUser.uid === ADMIN_UID) {
+    $("privateTitle").textContent = "المراسلات الخاصة مع الأعضاء";
+    $("privateHint").textContent = "اختر محادثة من القائمة أو افتح مراسلة من إدارة الأعضاء.";
+    $("privateThread").classList.add("hidden");
+  } else {
+    openPrivateChat(currentUser.uid, "مدير القناة");
+  }
+}
+async function openPrivateChat(memberId, memberName) {
+  if (!currentUser) return;
+  if (currentUser.uid !== ADMIN_UID && memberId !== currentUser.uid) return;
+  selectedPrivateMemberId = memberId;
+  showPrivatePanel();
+  $("privateTitle").textContent = currentUser.uid === ADMIN_UID ? "محادثة خاصة مع " + memberName : "مراسلة مدير القناة";
+  $("privateHint").textContent = "هذه المحادثة خاصة بينك وبين مدير القناة فقط.";
+  $("privateThread").classList.remove("hidden");
+  $("privateMessages").innerHTML = '<p class="empty">جارٍ تحميل المحادثة...</p>';
+  if (unsubscribePrivateMessages) unsubscribePrivateMessages();
+  const chatRef = doc(db, "privateChats", memberId);
+  try {
+    const memberSnap = await getDoc(doc(db, "members", memberId));
+    const resolvedName = memberSnap.exists() ? (memberSnap.data().name || memberName) : memberName;
+    await setDoc(chatRef, {
+      memberId,
+      memberName: resolvedName,
+      adminUid: ADMIN_UID,
+      createdAt: serverTimestamp()
+    }, { merge: true });
+    const messagesQuery = query(collection(db, "privateChats", memberId, "messages"), orderBy("createdAt", "asc"), limit(200));
+    unsubscribePrivateMessages = onSnapshot(messagesQuery, (snapshot) => {
+      const area = $("privateMessages");
+      area.innerHTML = "";
+      if (snapshot.empty) {
+        area.innerHTML = '<p class="empty">ابدأ المحادثة بإرسال أول رسالة.</p>';
+        return;
+      }
+      snapshot.forEach((item) => {
+        const data = item.data();
+        const bubble = document.createElement("div");
+        bubble.className = "private-bubble" + (data.uid === currentUser.uid ? " mine" : "");
+        const body = document.createElement("div");
+        body.textContent = data.text || "";
+        const meta = document.createElement("small");
+        const time = data.createdAt?.toDate ? new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(data.createdAt.toDate()) : "";
+        meta.textContent = (data.uid === ADMIN_UID ? "مدير القناة" : (data.name || "عضو")) + (time ? " · " + time : "");
+        bubble.append(body, meta);
+        area.appendChild(bubble);
+      });
+      area.scrollTop = area.scrollHeight;
+    }, (error) => showStatus("privateStatus", "تعذر تحميل الرسائل الخاصة: " + error.message));
+  } catch (error) {
+    showStatus("privateStatus", "تعذر فتح المحادثة الخاصة: " + error.message);
+  }
+}
+$("privateMessageForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = $("privateMessageInput").value.trim();
+  if (!text || !currentUser || !selectedPrivateMemberId) return;
+  if (currentUser.uid !== ADMIN_UID && selectedPrivateMemberId !== currentUser.uid) return;
+  try {
+    if (currentUser.uid !== ADMIN_UID) {
+      const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
+      if (!memberSnap.exists() || memberSnap.data().isSuspended === true) {
+        showStatus("privateStatus", "لا يمكن إرسال الرسالة؛ حسابك معلّق من الإدارة.");
+        return;
+      }
+    }
+    const memberSnap = await getDoc(doc(db, "members", selectedPrivateMemberId));
+    const memberName = memberSnap.exists() ? (memberSnap.data().name || "عضو") : "عضو";
+    const chatRef = doc(db, "privateChats", selectedPrivateMemberId);
+    await setDoc(chatRef, {
+      memberId: selectedPrivateMemberId, memberName, adminUid: ADMIN_UID,
+      lastMessage: text.slice(0, 160), lastSenderUid: currentUser.uid, updatedAt: serverTimestamp()
+    }, { merge: true });
+    await addDoc(collection(db, "privateChats", selectedPrivateMemberId, "messages"), {
+      uid: currentUser.uid,
+      name: currentUser.uid === ADMIN_UID ? "مدير القناة" : (currentProfile?.name || memberName),
+      text, createdAt: serverTimestamp()
+    });
+    $("privateMessageInput").value = "";
+    showStatus("privateStatus", "");
+  } catch (error) {
+    showStatus("privateStatus", "تعذر إرسال الرسالة: " + error.message);
+  }
+});
+
 function startPresence(memberId) {
   const updatePresence = async () => {
     if (!currentUser || currentUser.uid !== memberId || currentUser.uid === ADMIN_UID) return;
@@ -381,7 +512,12 @@ function renderMembers() {
     remove.className = "member-action danger";
     remove.textContent = "حذف السجل";
     remove.addEventListener("click", () => removeMemberRecord(member.id, member.name || member.phone || "هذا العضو"));
-    actions.append(toggle, remove);
+    const message = document.createElement("button");
+    message.type = "button";
+    message.className = "member-action private-member-action";
+    message.textContent = "مراسلة خاصة";
+    message.addEventListener("click", () => openPrivateChat(member.id, member.name || "عضو"));
+    actions.append(toggle, remove, message);
     card.append(identity, actions);
     area.appendChild(card);
   });
