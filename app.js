@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-let registerMode = false, adminMode = false, currentUser = null, unsubscribeMessages = null, unsubscribeMembers = null, unsubscribeChatSettings = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null, pinnedMessage = null;
+let registerMode = false, adminMode = false, currentUser = null, currentProfile = null, unsubscribeMessages = null, unsubscribeMembers = null, unsubscribeChatSettings = null, presenceTimer = null, presenceDisplayTimer = null, chatOpen = true, cachedMembers = [], selectedReply = null, pinnedMessage = null;
 
 const normalizePhone = (value) => value.replace(/\D/g, "");
 const memberEmail = (phone) => `member.${normalizePhone(phone)}@members.maarefa-chat.com`;
@@ -49,7 +49,7 @@ $("authForm").addEventListener("submit", async (event) => {
     } else if (registerMode) {
       const credential = await createUserWithEmailAndPassword(auth, memberEmail(phone), pin);
       await setDoc(doc(db, "members", credential.user.uid), {
-        name, phone, createdAt: serverTimestamp(), role: "member", isSuspended: false
+        name, phone, avatar: "🙂", createdAt: serverTimestamp(), role: "member", isSuspended: false
       });
     } else {
       await signInWithEmailAndPassword(auth, memberEmail(phone), pin);
@@ -75,10 +75,16 @@ onAuthStateChanged(auth, async (user) => {
   $("chatPanel").classList.toggle("hidden", !signedIn);
   if (!signedIn) {
     if (unsubscribeMessages) unsubscribeMessages();
+    currentProfile = null;
     return;
   }
   const admin = user.uid === ADMIN_UID;
   $("whoami").textContent = admin ? "المدير الرئيسي" : "عضو";
+  $("chatContent").classList.remove("hidden");
+  $("profilePanel").classList.add("hidden");
+  $("chatNav").classList.add("active");
+  $("profileNav").classList.remove("active");
+  currentProfile = null;
   $("adminControls").classList.toggle("hidden", !admin);
   if (admin) {
     // Keep the main dashboard compact; open the full member list only on request.
@@ -99,15 +105,90 @@ onAuthStateChanged(auth, async (user) => {
     $("membersAdmin").classList.add("hidden");
     if (unsubscribeMembers) { unsubscribeMembers(); unsubscribeMembers = null; }
     const memberSnap = await getDoc(doc(db, "members", user.uid));
+    currentProfile = memberSnap.exists() ? memberSnap.data() : null;
+    renderProfile();
     if (memberSnap.exists() && memberSnap.data().isSuspended === true) {
       $("messageInput").disabled = true;
       $("messageForm").querySelector("button").disabled = true;
       showStatus("chatStatus", "تم تعليق المراسلة لهذا الحساب من الإدارة.");
     }
   }
+  if (admin) renderProfile();
   await refreshChatState();
   listenChatSettings();
   listenMessages();
+});
+
+
+function renderProfile() {
+  const isAdmin = currentUser?.uid === ADMIN_UID;
+  if (isAdmin) {
+    $("profileName").value = "المدير الرئيسي";
+    $("profileName").readOnly = true;
+    $("profileAvatar").disabled = true;
+    $("profileAvatarPreview").textContent = "👑";
+    $("profilePhone").value = "حساب الإدارة";
+    $("profileStatus").textContent = "ملف المدير الرئيسي محمي من التعديل من هذه الصفحة.";
+    $("profileForm").querySelector(".profile-save").classList.add("hidden");
+    return;
+  }
+  $("profileName").readOnly = false;
+  $("profileAvatar").disabled = false;
+  $("profileForm").querySelector(".profile-save").classList.remove("hidden");
+  $("profileName").value = currentProfile?.name || "";
+  $("profileAvatar").value = currentProfile?.avatar || "🙂";
+  $("profileAvatarPreview").textContent = currentProfile?.avatar || "🙂";
+  $("profilePhone").value = currentProfile?.phone || "";
+  showStatus("profileStatus", "");
+}
+$("profileAvatar").addEventListener("change", () => {
+  $("profileAvatarPreview").textContent = $("profileAvatar").value;
+});
+$("chatNav").addEventListener("click", () => {
+  $("chatContent").classList.remove("hidden");
+  $("profilePanel").classList.add("hidden");
+  $("chatNav").classList.add("active");
+  $("profileNav").classList.remove("active");
+});
+$("profileNav").addEventListener("click", () => {
+  $("chatContent").classList.add("hidden");
+  $("profilePanel").classList.remove("hidden");
+  $("profileNav").classList.add("active");
+  $("chatNav").classList.remove("active");
+  renderProfile();
+});
+$("profileForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser || currentUser.uid === ADMIN_UID) return;
+  const name = $("profileName").value.trim();
+  const avatar = $("profileAvatar").value;
+  const allowedAvatars = ["🙂","😀","😎","🌟","👑","🦋","🌹","⚡","🎓","💬"];
+  if (name.length < 2 || name.length > 50) return showStatus("profileStatus", "اكتب اسمًا من حرفين إلى 50 حرفًا.");
+  if (!allowedAvatars.includes(avatar)) return showStatus("profileStatus", "اختر صورة رمزية من القائمة.");
+  try {
+    $("profileForm").querySelector(".profile-save").disabled = true;
+    await updateDoc(doc(db, "members", currentUser.uid), { name, avatar });
+    currentProfile = { ...(currentProfile || {}), name, avatar };
+    $("whoami").textContent = name;
+    showStatus("profileStatus", "تم حفظ ملفك الشخصي بنجاح.");
+  } catch (error) {
+    showStatus("profileStatus", "تعذر حفظ التعديلات: " + error.message);
+  } finally {
+    $("profileForm").querySelector(".profile-save").disabled = false;
+  }
+});
+function applyTheme(theme) {
+  const dark = theme === "dark";
+  document.body.classList.toggle("theme-dark", dark);
+  $("themeToggle").textContent = dark ? "☀️ الوضع النهاري" : "🌙 الوضع الليلي";
+  $("themeToggle").setAttribute("aria-pressed", String(dark));
+  try { localStorage.setItem("maarefa-theme", dark ? "dark" : "light"); } catch (_) {}
+}
+let savedTheme = "light";
+try { savedTheme = localStorage.getItem("maarefa-theme") || "light"; } catch (_) {}
+applyTheme(savedTheme);
+$("themeToggle").addEventListener("click", () => {
+  applyTheme(document.body.classList.contains("theme-dark") ? "light" : "dark");
 });
 
 async function ensureChatSettings() {
@@ -409,6 +490,9 @@ function listenMessages() {
       const bubble = document.createElement("div");
       bubble.className = "bubble";
       bubble.dataset.search = `${data.name || "عضو"} ${data.text || ""}`.toLocaleLowerCase();
+      const avatar = document.createElement("span");
+      avatar.className = "bubble-avatar";
+      avatar.textContent = data.avatar || "🙂";
       const body = document.createElement("span");
       body.className = "bubble-body";
       body.textContent = data.text || "";
@@ -426,7 +510,7 @@ function listenMessages() {
       meta.className = "meta";
       const sentAt = data.createdAt?.toDate ? new Intl.DateTimeFormat("ar", { hour: "2-digit", minute: "2-digit" }).format(data.createdAt.toDate()) : "";
       meta.textContent = (data.name || "عضو") + (sentAt ? " · " + sentAt : "") + (data.editedAt ? " · تم التعديل" : "");
-      bubble.append(body, meta);
+      bubble.append(avatar, body, meta);
       const actions = document.createElement("div");
       actions.className = "message-actions";
       const reply = document.createElement("button");
@@ -480,7 +564,8 @@ $("messageForm").addEventListener("submit", async (event) => {
     }
     const memberSnap = await getDoc(doc(db, "members", currentUser.uid));
     const name = currentUser.uid === ADMIN_UID ? "المدير" : (memberSnap.data()?.name || "عضو");
-    const messageData = { text, name, uid: currentUser.uid, createdAt: serverTimestamp() };
+    const avatar = currentUser.uid === ADMIN_UID ? "👑" : (memberSnap.data()?.avatar || "🙂");
+    const messageData = { text, name, avatar, uid: currentUser.uid, createdAt: serverTimestamp() };
     if (selectedReply) messageData.replyTo = { id: selectedReply.id, text: selectedReply.text, name: selectedReply.name || "عضو" };
     await addDoc(collection(db, "messages"), messageData);
     $("messageInput").value = "";
