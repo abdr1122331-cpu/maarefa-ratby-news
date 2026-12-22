@@ -341,12 +341,14 @@ async function openPrivateChat(memberId, memberName) {
   try {
     const memberSnap = await getDoc(doc(db, "members", memberId));
     const resolvedName = memberSnap.exists() ? (memberSnap.data().name || memberName) : memberName;
-    await setDoc(chatRef, {
-      memberId,
-      memberName: resolvedName,
-      adminUid: ADMIN_UID,
-      createdAt: serverTimestamp()
-    }, { merge: true });
+    if (! (await getDoc(chatRef)).exists()) {
+      await setDoc(chatRef, {
+        memberId,
+        memberName: resolvedName,
+        adminUid: ADMIN_UID,
+        createdAt: serverTimestamp()
+      });
+    }
     const messagesQuery = query(collection(db, "privateChats", memberId, "messages"), orderBy("createdAt", "asc"), limit(200));
     unsubscribePrivateMessages = onSnapshot(messagesQuery, (snapshot) => {
       const area = $("privateMessages");
