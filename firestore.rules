@@ -63,6 +63,44 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /privateChats/{memberId} {
+      allow read: if signedIn()
+        && (isAdmin() || request.auth.uid == memberId);
+
+      allow create: if signedIn()
+        && (isAdmin() || request.auth.uid == memberId)
+        && request.resource.data.memberId == memberId
+        && request.resource.data.adminUid == "DSWeq5pJSJRfmVd8c8waFKjuIif2";
+
+      allow update: if signedIn()
+        && (isAdmin() || request.auth.uid == memberId)
+        && request.resource.data.memberId == resource.data.memberId
+        && request.resource.data.adminUid == resource.data.adminUid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['memberName', 'lastMessage', 'lastSenderUid', 'updatedAt']);
+
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        function parentChat() {
+          return get(/databases/$(database)/documents/privateChats/$(memberId)).data;
+        }
+        function isParticipant() {
+          return signedIn()
+            && (isAdmin() || request.auth.uid == memberId)
+            && parentChat().memberId == memberId
+            && parentChat().adminUid == "DSWeq5pJSJRfmVd8c8waFKjuIif2";
+        }
+        allow read: if isParticipant();
+        allow create: if isParticipant()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
+
     match /messages/{messageId} {
       allow read: if signedIn();
 
