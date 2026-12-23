@@ -223,7 +223,13 @@ function listenChatSettings() {
     $("toggleChatBtn").textContent = chatOpen ? "إغلاق الدردشة للجميع" : "فتح الدردشة للجميع";
     renderPinnedMessage();
     refreshMessageInputState();
-  }, (error) => showStatus("chatStatus", "تعذر تحديث إعدادات الدردشة: " + error.message));
+  }, (error) => {
+    console.warn("تعذر الاستماع المباشر لإعدادات الدردشة:", error);
+    // Keep transient listener errors from showing a misleading red warning to members.
+    if (currentUser?.uid === ADMIN_UID) {
+      showStatus("chatStatus", "تعذر تحديث إعدادات الدردشة مباشرة. حدّث الصفحة إذا لم تتحدث الحالة.");
+    }
+  });
 }
 async function pinMessage(id, data) {
   if (currentUser?.uid !== ADMIN_UID) return;
