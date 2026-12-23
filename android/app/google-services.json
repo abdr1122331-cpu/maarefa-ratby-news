@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "960007307770",
+    "project_id": "maarefa-ratby-news-7e9a9",
+    "storage_bucket": "maarefa-ratby-news-7e9a9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:960007307770:android:22192cc6f9a98d5d6ca443",
+        "android_client_info": {
+          "package_name": "com.maarefa.ratbynews"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA5dnRS5cHvLJWgUaz9wgS4OPNA5YmpbgQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
