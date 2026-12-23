@@ -27,6 +27,7 @@ service cloud.firestore {
       ).data.get('isSuspended', false) == false;
     }
 
+    // Authenticated members may read chat status and pinned announcements; only the admin may change them.
     match /settings/chat {
       allow read: if signedIn();
       allow write: if isAdmin();
