@@ -97,6 +97,10 @@ private fun MaarefaApp() {
         }
     }
     var dark by remember { mutableStateOf(false) }
+    var themeChoice by remember { mutableStateOf(context.getSharedPreferences("maarefa_ui", android.content.Context.MODE_PRIVATE).getString("theme", "green") ?: "green") }
+    var chatFilter by remember { mutableStateOf("all") }
+    var typingUsers by remember { mutableStateOf(emptyList<String>()) }
+    var showClearChatConfirm by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -160,6 +164,12 @@ private fun MaarefaApp() {
         onDispose { settings.remove(); profile?.remove(); publicMessages.remove(); memberListener?.remove(); inbox?.remove() }
     }
 
+    DisposableEffect(user?.uid) {
+        val uid = user?.uid ?: return@DisposableEffect onDispose { }
+        val typingListener = db.collection("settings").document("chat").collection("typing").whereEqualTo("typing", true).addSnapshotListener { snap, _ -> typingUsers = snap?.documents?.filter { it.id != uid }?.mapNotNull { it.getString("name") } ?: emptyList() }
+        onDispose { typingListener.remove() }
+    }
+
     DisposableEffect(selectedPrivateId, user?.uid) {
         if (selectedPrivateId.isBlank() || user == null) return@DisposableEffect onDispose { }
         val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
@@ -175,7 +185,8 @@ private fun MaarefaApp() {
         onDispose { listener.remove() }
     }
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF55C98B), secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = Color(0xFF167A4A), secondary = Color(0xFFC49A35))) {
+    val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); else -> Color(0xFF167A4A) }
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35))) {
         Surface(Modifier.fillMaxSize()) {
             if (user == null) {
                 Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -243,11 +254,18 @@ private fun MaarefaApp() {
                                         }
                                     }
                                 }
+                                if (isAdmin) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { showClearChatConfirm = true }) { Icon(Icons.Default.DeleteSweep, null); Text("مسح كامل الدردشة") } }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(chatFilter == "all", { chatFilter = "all" }, label = { Text("الكل") })
+                                    FilterChip(chatFilter == "pinned", { chatFilter = "pinned" }, label = { Text("المثبتة") })
+                                    FilterChip(chatFilter == "mine", { chatFilter = "mine" }, label = { Text("رسائلي") })
+                                }
                                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث في الرسائل") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+                                if (typingUsers.isNotEmpty()) Text("${typingUsers.joinToString("، ")} يكتب الآن...", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                                    val shown = messages.filter { search.isBlank() || it.text.contains(search, true) || it.name.contains(search, true) }
+                                    val shown = messages.filter { msg -> (search.isBlank() || msg.text.contains(search, true) || msg.name.contains(search, true)) && (chatFilter == "all" || (chatFilter == "pinned" && pinned?.get("id") == msg.id) || (chatFilter == "mine" && msg.uid == user?.uid)) }
                                     items(shown, key = { it.id }) { msg ->
-                                        MessageCard(msg, isAdmin || msg.uid == user?.uid, isAdmin, onReply = { replying = msg }, onEdit = { editing = msg; editText = msg.text },
+                                        MessageCard(msg, isAdmin || msg.uid == user?.uid, isAdmin, onReply = { replying = msg }, onEdit = { editing = msg; editText = msg.text }, db = db, currentUid = user?.uid ?: "", publicChat = true,
                                             onDelete = { db.collection("messages").document(msg.id).delete().addOnFailureListener { status = it.localizedMessage ?: "تعذر الحذف" } },
                                             onPin = { db.document("settings/chat").set(mapOf("pinnedMessage" to mapOf("id" to msg.id, "text" to msg.text, "name" to msg.name, "pinnedAt" to FieldValue.serverTimestamp())), com.google.firebase.firestore.SetOptions.merge()).addOnFailureListener { status = it.localizedMessage ?: "تعذر التثبيت" } })
                                     }
@@ -260,7 +278,12 @@ private fun MaarefaApp() {
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = (isAdmin || (chatOpen && !suspended)), maxLines = 4)
+                                    OutlinedTextField(draft, { value ->
+                                        val wasBlank = draft.isBlank(); draft = value
+                                        val typingRef = db.collection("settings").document("chat").collection("typing").document(user!!.uid)
+                                        if (value.isNotBlank() && wasBlank) typingRef.set(mapOf("uid" to user!!.uid, "name" to if (isAdmin) "المدير" else profileName, "typing" to true, "updatedAt" to FieldValue.serverTimestamp()))
+                                        if (value.isBlank()) typingRef.delete()
+                                    }, Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = (isAdmin || (chatOpen && !suspended)), maxLines = 4)
                                     IconButton(enabled = draft.isNotBlank() && (isAdmin || (chatOpen && !suspended)), onClick = {
                                         val msgText = draft.trim()
                                         val uid = user!!.uid
@@ -269,7 +292,7 @@ private fun MaarefaApp() {
                                             val data = mutableMapOf<String, Any>("text" to msgText, "name" to sender, "avatar" to avatar, "uid" to uid, "createdAt" to FieldValue.serverTimestamp())
                                             if (profilePhoto.isNotBlank()) data["photoData"] = profilePhoto
                                             replying?.let { data["replyToName"] = it.name; data["replyToText"] = it.text; data["replyToId"] = it.id }
-                                            db.collection("messages").add(data).addOnSuccessListener { draft = ""; replying = null }.addOnFailureListener { status = "تعذر الإرسال: ${it.localizedMessage}" }
+                                            db.collection("messages").add(data).addOnSuccessListener { draft = ""; replying = null; db.collection("settings").document("chat").collection("typing").document(uid).delete() }.addOnFailureListener { status = "تعذر الإرسال: ${it.localizedMessage}" }
                                         }
                                         if (isAdmin) send("المدير الرئيسي", profileAvatar) else profileRef.get().addOnSuccessListener { p -> send(p.getString("name") ?: "عضو", p.getString("avatar") ?: "🙂") }.addOnFailureListener { status = it.localizedMessage ?: "تعذر قراءة الملف" }
                                     }) { Icon(Icons.Default.Send, "إرسال") }
@@ -391,6 +414,10 @@ private fun MaarefaApp() {
                                      }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
                                  }
 Spacer(Modifier.height(20.dp))
+                                Text("لون التطبيق", style = MaterialTheme.typography.titleMedium)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    listOf("green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) -> FilterChip(themeChoice == key, { themeChoice = key; context.getSharedPreferences("maarefa_ui", android.content.Context.MODE_PRIVATE).edit().putString("theme", key).apply() }, label = { Text(label) }) }
+                                }
                                 OutlinedButton(onClick = { dark = !dark }, modifier = Modifier.fillMaxWidth()) { Text(if (dark) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي") }
                             }
                         }
@@ -398,6 +425,10 @@ Spacer(Modifier.height(20.dp))
                 }
             }
         }
+    }
+
+    if (showClearChatConfirm) {
+        AlertDialog(onDismissRequest = { showClearChatConfirm = false }, title = { Text("مسح كامل الدردشة؟") }, text = { Text("سيتم حذف جميع رسائل الدردشة العامة نهائياً. لن تُحذف حسابات الأعضاء أو المحادثات الخاصة. لا يمكن التراجع عن هذا الإجراء.") }, confirmButton = { TextButton(onClick = { showClearChatConfirm = false; clearPublicChat(db, { status = "تم مسح رسائل الدردشة العامة بالكامل." }, { status = "تعذر إكمال المسح: " + it }) }) { Text("تأكيد المسح", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton(onClick = { showClearChatConfirm = false }) { Text("إلغاء") } })
     }
 
     if (editing != null) {
@@ -413,6 +444,17 @@ Spacer(Modifier.height(20.dp))
     }
 }
 
+private fun clearPublicChat(db: FirebaseFirestore, onDone: () -> Unit, onError: (String) -> Unit) {
+    fun deleteNextPage() {
+        db.collection("messages").limit(400).get().addOnSuccessListener { snapshot ->
+            if (snapshot.isEmpty) { onDone(); return@addOnSuccessListener }
+            val batch = db.batch(); snapshot.documents.forEach { batch.delete(it.reference) }
+            batch.commit().addOnSuccessListener { if (snapshot.size() < 400) onDone() else deleteNextPage() }.addOnFailureListener { onError(it.localizedMessage ?: "فشل الحذف") }
+        }.addOnFailureListener { onError(it.localizedMessage ?: "تعذر قراءة الرسائل") }
+    }
+    deleteNextPage()
+}
+
 private fun formatMessageTime(date: Date): String = SimpleDateFormat("yyyy/MM/dd  hh:mm a", Locale.getDefault()).format(date)
 
 @Composable
@@ -426,7 +468,17 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: () -> Unit) {
+private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: () -> Unit, db: FirebaseFirestore = FirebaseFirestore.getInstance(), currentUid: String = "", publicChat: Boolean = true) {
+    var reactionCounts by remember(msg.id) { mutableStateOf(emptyMap<String, Int>()) }
+    var readCount by remember(msg.id) { mutableIntStateOf(0) }
+    DisposableEffect(msg.id, publicChat) {
+        if (!publicChat) return@DisposableEffect onDispose { }
+        val base = db.collection("messages").document(msg.id)
+        val reactions = base.collection("reactions").addSnapshotListener { snap, _ -> reactionCounts = snap?.documents?.mapNotNull { it.getString("emoji") }?.groupingBy { it }?.eachCount() ?: emptyMap() }
+        val reads = base.collection("reads").addSnapshotListener { snap, _ -> readCount = snap?.size() ?: 0 }
+        if (msg.uid != currentUid && currentUid.isNotBlank()) base.collection("reads").document(currentUid).set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp()))
+        onDispose { reactions.remove(); reads.remove() }
+    }
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { ProfilePhoto(msg.photoData, msg.avatar, 34); Text("  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
@@ -434,6 +486,15 @@ private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, on
             Text(msg.text)
             if (msg.createdAt != null) Text(formatMessageTime(msg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (msg.edited) Text("تم التعديل", style = MaterialTheme.typography.labelSmall)
+            if (publicChat) {
+                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    listOf("👍", "❤️", "😂", "👏", "🙏").forEach { emoji -> TextButton(onClick = {
+                        val ref = db.collection("messages").document(msg.id).collection("reactions").document(currentUid)
+                        ref.get().addOnSuccessListener { existing -> if (existing.getString("emoji") == emoji) ref.delete() else ref.set(mapOf("uid" to currentUid, "emoji" to emoji, "updatedAt" to FieldValue.serverTimestamp())) }
+                    }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("$emoji ${reactionCounts[emoji] ?: 0}") } }
+                }
+                if (msg.uid == currentUid && readCount > 0) Text("قُرئت بواسطة $readCount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
             if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = onReply) { Text("رد") }
                 TextButton(onClick = onEdit) { Text("تعديل") }
