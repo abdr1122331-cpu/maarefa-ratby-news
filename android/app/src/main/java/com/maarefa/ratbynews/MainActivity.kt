@@ -485,7 +485,10 @@ private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, on
         val base = db.collection("messages").document(msg.id)
         val reactions = base.collection("reactions").addSnapshotListener { snap, _ -> reactionCounts = snap?.documents?.mapNotNull { it.getString("emoji") }?.groupingBy { it }?.eachCount() ?: emptyMap() }
         val reads = if (msg.uid == currentUid || admin) base.collection("reads").addSnapshotListener { snap, _ -> readCount = snap?.size() ?: 0 } else null
-        if (msg.uid != currentUid && currentUid.isNotBlank()) base.collection("reads").document(currentUid).set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp()))
+        if (msg.uid != currentUid && currentUid.isNotBlank()) {
+            val receipt = base.collection("reads").document(currentUid)
+            receipt.get().addOnSuccessListener { if (!it.exists()) receipt.set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp())) }
+        }
         onDispose { reactions.remove(); reads?.remove() }
     }
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
