@@ -167,7 +167,7 @@ private fun MaarefaApp() {
     DisposableEffect(user?.uid) {
         val uid = user?.uid ?: return@DisposableEffect onDispose { }
         val typingListener = db.collection("settings").document("chat").collection("typing").whereEqualTo("typing", true).addSnapshotListener { snap, _ -> typingUsers = snap?.documents?.filter { it.id != uid }?.mapNotNull { it.getString("name") } ?: emptyList() }
-        onDispose { typingListener.remove() }
+        onDispose { typingListener.remove(); db.collection("settings").document("chat").collection("typing").document(uid).delete() }
     }
 
     DisposableEffect(selectedPrivateId, user?.uid) {
@@ -446,10 +446,19 @@ Spacer(Modifier.height(20.dp))
 
 private fun clearPublicChat(db: FirebaseFirestore, onDone: () -> Unit, onError: (String) -> Unit) {
     fun deleteNextPage() {
-        db.collection("messages").limit(400).get().addOnSuccessListener { snapshot ->
+        db.collection("messages").limit(100).get().addOnSuccessListener { snapshot ->
             if (snapshot.isEmpty) { onDone(); return@addOnSuccessListener }
-            val batch = db.batch(); snapshot.documents.forEach { batch.delete(it.reference) }
-            batch.commit().addOnSuccessListener { if (snapshot.size() < 400) onDone() else deleteNextPage() }.addOnFailureListener { onError(it.localizedMessage ?: "فشل الحذف") }
+            val childTasks = snapshot.documents.flatMap { doc ->
+                listOf(doc.reference.collection("reactions").get(), doc.reference.collection("reads").get())
+            }
+            com.google.android.gms.tasks.Tasks.whenAllSuccess<com.google.firebase.firestore.QuerySnapshot>(childTasks)
+                .addOnSuccessListener { childSnapshots ->
+                    val batch = db.batch()
+                    snapshot.documents.forEach { batch.delete(it.reference) }
+                    childSnapshots.forEach { child -> child.documents.forEach { batch.delete(it.reference) } }
+                    batch.commit().addOnSuccessListener { if (snapshot.size() < 100) onDone() else deleteNextPage() }
+                        .addOnFailureListener { onError(it.localizedMessage ?: "فشل حذف مجموعة الرسائل") }
+                }.addOnFailureListener { onError(it.localizedMessage ?: "تعذر تنظيف تفاعلات الرسائل") }
         }.addOnFailureListener { onError(it.localizedMessage ?: "تعذر قراءة الرسائل") }
     }
     deleteNextPage()
@@ -475,9 +484,9 @@ private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, on
         if (!publicChat) return@DisposableEffect onDispose { }
         val base = db.collection("messages").document(msg.id)
         val reactions = base.collection("reactions").addSnapshotListener { snap, _ -> reactionCounts = snap?.documents?.mapNotNull { it.getString("emoji") }?.groupingBy { it }?.eachCount() ?: emptyMap() }
-        val reads = base.collection("reads").addSnapshotListener { snap, _ -> readCount = snap?.size() ?: 0 }
+        val reads = if (msg.uid == currentUid || admin) base.collection("reads").addSnapshotListener { snap, _ -> readCount = snap?.size() ?: 0 } else null
         if (msg.uid != currentUid && currentUid.isNotBlank()) base.collection("reads").document(currentUid).set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp()))
-        onDispose { reactions.remove(); reads.remove() }
+        onDispose { reactions.remove(); reads?.remove() }
     }
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(10.dp)) {
