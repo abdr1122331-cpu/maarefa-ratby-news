@@ -89,7 +89,8 @@ private fun MaarefaApp() {
             val encoded = compressProfilePhoto(context, uri)
             if (encoded == null) status = "تعذر قراءة الصورة أو حجمها كبير."
             else {
-                db.document("members/${user!!.uid}").update("photoData", encoded)
+                (if (user!!.uid == ADMIN_UID) db.document("settings/adminProfile") else db.document("members/${user!!.uid}"))
+                    .set(mapOf("photoData" to encoded, "avatar" to profileAvatar), com.google.firebase.firestore.SetOptions.merge())
                     .addOnSuccessListener { profilePhoto = encoded; status = "تم حفظ الصورة الشخصية." }
                     .addOnFailureListener { status = "تعذر حفظ الصورة: ${it.localizedMessage}" }
             }
@@ -119,15 +120,21 @@ private fun MaarefaApp() {
                 pinned = snap?.get("pinnedMessage") as? Map<String, Any>
             }
         }
-        val profile = if (uid != ADMIN_UID) db.document("members/$uid").addSnapshotListener { snap, err ->
-            if (err != null) status = "تعذر قراءة ملف العضو."
+        val profileRef = if (uid == ADMIN_UID) db.document("settings/adminProfile") else db.document("members/$uid")
+        val profile = profileRef.addSnapshotListener { snap, err ->
+            if (err != null) status = "تعذر قراءة الملف الشخصي."
             else {
-                suspended = snap == null || !snap.exists() || snap.getBoolean("isSuspended") == true
-                profileName = snap?.getString("name") ?: ""
-                profileAvatar = snap?.getString("avatar") ?: "🙂"
+                if (uid != ADMIN_UID) {
+                    suspended = snap == null || !snap.exists() || snap.getBoolean("isSuspended") == true
+                    profileName = snap?.getString("name") ?: ""
+                    profileAvatar = snap?.getString("avatar") ?: "🙂"
+                } else {
+                    profileName = "المدير الرئيسي"
+                    profileAvatar = snap?.getString("avatar") ?: "👑"
+                }
                 profilePhoto = snap?.getString("photoData") ?: ""
             }
-        } else null
+        }
         val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
             .addSnapshotListener { snap, err ->
                 if (err != null) status = "تعذر تحميل الرسائل: ${err.localizedMessage}"
@@ -260,11 +267,11 @@ private fun MaarefaApp() {
                                         val profileRef = db.document("members/$uid")
                                         val send: (String, String) -> Unit = { sender, avatar ->
                                             val data = mutableMapOf<String, Any>("text" to msgText, "name" to sender, "avatar" to avatar, "uid" to uid, "createdAt" to FieldValue.serverTimestamp())
-                                            if (!isAdmin && profilePhoto.isNotBlank()) data["photoData"] = profilePhoto
+                                            if (profilePhoto.isNotBlank()) data["photoData"] = profilePhoto
                                             replying?.let { data["replyToName"] = it.name; data["replyToText"] = it.text; data["replyToId"] = it.id }
                                             db.collection("messages").add(data).addOnSuccessListener { draft = ""; replying = null }.addOnFailureListener { status = "تعذر الإرسال: ${it.localizedMessage}" }
                                         }
-                                        if (isAdmin) send("المدير الرئيسي", "👑") else profileRef.get().addOnSuccessListener { p -> send(p.getString("name") ?: "عضو", p.getString("avatar") ?: "🙂") }.addOnFailureListener { status = it.localizedMessage ?: "تعذر قراءة الملف" }
+                                        if (isAdmin) send("المدير الرئيسي", profileAvatar) else profileRef.get().addOnSuccessListener { p -> send(p.getString("name") ?: "عضو", p.getString("avatar") ?: "🙂") }.addOnFailureListener { status = it.localizedMessage ?: "تعذر قراءة الملف" }
                                     }) { Icon(Icons.Default.Send, "إرسال") }
                                 }
                             }
@@ -325,13 +332,13 @@ private fun MaarefaApp() {
                                             val uid = user!!.uid
                                             val sendPrivate: (String, String) -> Unit = { sender, avatar ->
                                                 val ref = db.collection("privateChats").document(selectedPrivateId)
-                                                ref.collection("messages").add(mapOf("text" to draft.trim(), "uid" to uid, "name" to sender, "avatar" to avatar, "photoData" to if (isAdmin) "" else profilePhoto, "createdAt" to FieldValue.serverTimestamp()))
+                                                ref.collection("messages").add(mapOf("text" to draft.trim(), "uid" to uid, "name" to sender, "avatar" to avatar, "photoData" to profilePhoto, "createdAt" to FieldValue.serverTimestamp()))
                                                     .addOnSuccessListener {
                                                         ref.set(mapOf("memberId" to selectedPrivateId, "memberName" to if (isAdmin) selectedPrivateName else profileName, "adminUid" to ADMIN_UID, "lastMessage" to draft.trim(), "lastSenderUid" to uid, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
                                                         draft = ""
                                                     }.addOnFailureListener { status = "تعذر إرسال الخاص: ${it.localizedMessage}" }
                                             }
-                                            if (isAdmin) sendPrivate("المدير الرئيسي", "👑") else sendPrivate(profileName.ifBlank { "عضو" }, profileAvatar)
+                                            if (isAdmin) sendPrivate("المدير الرئيسي", profileAvatar) else sendPrivate(profileName.ifBlank { "عضو" }, profileAvatar)
                                         }) { Icon(Icons.Default.Send, "إرسال") }
                                     }
                                 }
@@ -341,31 +348,49 @@ private fun MaarefaApp() {
                             Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("الملف الشخصي", style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(12.dp))
-                                if (isAdmin) Text("👑", style = MaterialTheme.typography.displayLarge) else ProfilePhoto(profilePhoto, profileAvatar, 112)
-                                if (isAdmin) {
-                                    Text("المدير الرئيسي")
-                                    Text("ملف الإدارة محمي من التعديل.")
-                                } else {
-                                    OutlinedTextField(profileName, { profileName = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") })
-                                    Spacer(Modifier.height(10.dp))
-                                    Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("اختيار صورة من الهاتف") }
-                                    if (profilePhoto.isNotBlank()) TextButton(onClick = {
-                                        db.document("members/${user!!.uid}").update("photoData", "").addOnSuccessListener { profilePhoto = ""; status = "تم حذف الصورة الشخصية." }.addOnFailureListener { status = it.localizedMessage ?: "تعذر حذف الصورة" }
-                                    }) { Text("إزالة الصورة") }
-                                    Text("أو اختر رمزاً")
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        avatars.take(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
-                                    }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        avatars.drop(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
-                                    }
-                                    Text("رقم الهاتف لا يمكن تغييره من التطبيق.", style = MaterialTheme.typography.bodySmall)
-                                    Button(onClick = {
-                                        if (profileName.trim().length !in 2..50) status = "الاسم يجب أن يكون من حرفين إلى 50 حرفاً."
-                                        else db.document("members/${user!!.uid}").update(mapOf("name" to profileName.trim(), "avatar" to profileAvatar, "photoData" to profilePhoto)).addOnSuccessListener { status = "تم تحديث الملف الشخصي." }.addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
-                                }
-                                Spacer(Modifier.height(20.dp))
+                                ProfilePhoto(profilePhoto, profileAvatar, 112)
+                                 if (isAdmin) {
+                                     Text("المدير الرئيسي")
+                                     Text("يمكنك تغيير صورتك الشخصية، واسم المدير ثابت.")
+                                     Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("اختيار صورة من الهاتف") }
+                                     if (profilePhoto.isNotBlank()) TextButton(onClick = {
+                                         db.document("settings/adminProfile").set(mapOf("photoData" to "", "avatar" to profileAvatar), com.google.firebase.firestore.SetOptions.merge())
+                                             .addOnSuccessListener { profilePhoto = ""; status = "تم حذف الصورة الشخصية." }
+                                             .addOnFailureListener { status = "تعذر حذف الصورة: ${it.localizedMessage}" }
+                                     }) { Text("إزالة الصورة") }
+                                     Text("أو اختر رمزاً")
+                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                         avatars.take(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                     }
+                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                         avatars.drop(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                     }
+                                     Button(onClick = {
+                                         db.document("settings/adminProfile").set(mapOf("avatar" to profileAvatar, "photoData" to profilePhoto), com.google.firebase.firestore.SetOptions.merge())
+                                             .addOnSuccessListener { status = "تم تحديث الملف الشخصي." }
+                                             .addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
+                                     }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الصورة والرمز") }
+                                 } else {
+                                     OutlinedTextField(profileName, { profileName = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") })
+                                     Spacer(Modifier.height(10.dp))
+                                     Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("اختيار صورة من الهاتف") }
+                                     if (profilePhoto.isNotBlank()) TextButton(onClick = {
+                                         db.document("members/${user!!.uid}").update("photoData", "").addOnSuccessListener { profilePhoto = ""; status = "تم حذف الصورة الشخصية." }.addOnFailureListener { status = it.localizedMessage ?: "تعذر حذف الصورة" }
+                                     }) { Text("إزالة الصورة") }
+                                     Text("أو اختر رمزاً")
+                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                         avatars.take(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                     }
+                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                         avatars.drop(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                     }
+                                     Text("رقم الهاتف لا يمكن تغييره من التطبيق.", style = MaterialTheme.typography.bodySmall)
+                                     Button(onClick = {
+                                         if (profileName.trim().length !in 2..50) status = "الاسم يجب أن يكون من حرفين إلى 50 حرفاً."
+                                         else db.document("members/${user!!.uid}").update(mapOf("name" to profileName.trim(), "avatar" to profileAvatar, "photoData" to profilePhoto)).addOnSuccessListener { status = "تم تحديث الملف الشخصي." }.addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
+                                     }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
+                                 }
+Spacer(Modifier.height(20.dp))
                                 OutlinedButton(onClick = { dark = !dark }, modifier = Modifier.fillMaxWidth()) { Text(if (dark) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي") }
                             }
                         }
