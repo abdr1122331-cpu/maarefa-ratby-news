@@ -47,13 +47,16 @@ service cloud.firestore {
           signedIn()
           && request.auth.uid == memberId
           && request.resource.data.diff(resource.data)
-            .affectedKeys().hasOnly(['name', 'phone', 'avatar', 'lastSeen'])
+            .affectedKeys().hasOnly(['name', 'phone', 'avatar', 'lastSeen', 'photoData'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
             || (request.resource.data.name is string
               && request.resource.data.name.size() >= 2
               && request.resource.data.name.size() <= 50))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['avatar'])
             || request.resource.data.avatar in ['🙂','😀','😎','🌟','👑','🦋','🌹','⚡','🎓','💬'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoData'])
+            || (request.resource.data.photoData is string
+              && request.resource.data.photoData.size() <= 250000))
           && (
             !request.resource.data.diff(resource.data)
               .affectedKeys().hasAny(['lastSeen'])
