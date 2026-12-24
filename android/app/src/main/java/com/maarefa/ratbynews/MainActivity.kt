@@ -3,28 +3,31 @@ package com.maarefa.ratbynews
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.FieldValue
 
 private const val ADMIN_UID = "DSWeq5pJSJRfmVd8c8waFKjuIif2"
 private const val MEMBER_DOMAIN = "@members.maarefa-chat.com"
+private val avatars = listOf("🙂","😀","😎","🌟","👑","🦋","🌹","⚡","🎓","💬")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,8 +37,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class ChatMessage(val id: String, val name: String, val text: String, val avatar: String)
+private data class ChatMessage(
+    val id: String, val uid: String, val name: String, val text: String,
+    val avatar: String, val edited: Boolean, val replyName: String, val replyText: String
+)
+private data class Member(val id: String, val name: String, val phone: String, val avatar: String, val suspended: Boolean)
+private data class PrivateChat(val id: String, val name: String, val last: String)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MaarefaApp() {
     val auth = remember { FirebaseAuth.getInstance() }
@@ -49,9 +58,23 @@ private fun MaarefaApp() {
     var password by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(emptyList<ChatMessage>()) }
-    var chatOpen by remember { mutableStateOf(true) }
+    var members by remember { mutableStateOf(emptyList<Member>()) }
+    var privateChats by remember { mutableStateOf(emptyList<PrivateChat>()) }
+    var privateMessages by remember { mutableStateOf(emptyList<ChatMessage>()) }
+    var chatOpen by remember { mutableStateOf(false) }
     var suspended by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("chat") }
+    var selectedPrivateId by remember { mutableStateOf("") }
+    var selectedPrivateName by remember { mutableStateOf("") }
+    var profileName by remember { mutableStateOf("") }
+    var profileAvatar by remember { mutableStateOf("🙂") }
+    var dark by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<ChatMessage?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var replying by remember { mutableStateOf<ChatMessage?>(null) }
+    var pinned by remember { mutableStateOf<Map<String, Any>?>(null) }
     val isAdmin = user?.uid == ADMIN_UID
 
     DisposableEffect(auth) {
@@ -61,105 +84,312 @@ private fun MaarefaApp() {
     }
 
     DisposableEffect(user?.uid) {
-        val uid = user?.uid
-        if (uid == null) return@DisposableEffect onDispose { }
-        val settingsListener = db.document("settings/chat").addSnapshotListener { snap, error ->
-            if (error != null) status = "تعذر تحديث حالة الدردشة: ${error.localizedMessage}"
-            else chatOpen = snap?.getBoolean("isOpen") == true
+        val uid = user?.uid ?: return@DisposableEffect onDispose { }
+        val settings = db.document("settings/chat").addSnapshotListener { snap, err ->
+            if (err != null) status = "تعذر تحديث إعدادات الدردشة: ${err.localizedMessage}"
+            else {
+                chatOpen = snap?.getBoolean("isOpen") == true
+                @Suppress("UNCHECKED_CAST")
+                pinned = snap?.get("pinnedMessage") as? Map<String, Any>
+            }
         }
-        val profileListener = if (uid != ADMIN_UID) db.document("members/$uid").addSnapshotListener { snap, error ->
-            if (error != null) status = "تعذر قراءة ملف العضو."
-            else suspended = snap?.getBoolean("isSuspended") != false
+        val profile = if (uid != ADMIN_UID) db.document("members/$uid").addSnapshotListener { snap, err ->
+            if (err != null) status = "تعذر قراءة ملف العضو."
+            else {
+                suspended = snap == null || !snap.exists() || snap.getBoolean("isSuspended") == true
+                profileName = snap?.getString("name") ?: ""
+                profileAvatar = snap?.getString("avatar") ?: "🙂"
+            }
         } else null
-        val messageListener = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
-            .addSnapshotListener { snap, error ->
-                if (error != null) status = "تعذر تحميل الرسائل: ${error.localizedMessage}"
-                else messages = snap?.documents?.reversed()?.map {
-                    ChatMessage(it.id, it.getString("name") ?: "عضو", it.getString("text") ?: "", it.getString("avatar") ?: "🙂")
+        val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+            .addSnapshotListener { snap, err ->
+                if (err != null) status = "تعذر تحميل الرسائل: ${err.localizedMessage}"
+                else messages = snap?.documents?.reversed()?.map { d ->
+                    ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
+                        d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
+                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "")
                 } ?: emptyList()
             }
-        onDispose { settingsListener.remove(); profileListener?.remove(); messageListener.remove() }
+        val memberListener = if (uid == ADMIN_UID) db.collection("members").addSnapshotListener { snap, err ->
+            if (err != null) status = "تعذر تحميل الأعضاء: ${err.localizedMessage}"
+            else members = snap?.documents?.map { d ->
+                Member(d.id, d.getString("name") ?: "عضو", d.getString("phone") ?: "",
+                    d.getString("avatar") ?: "🙂", d.getBoolean("isSuspended") == true)
+            }?.sortedBy { it.name } ?: emptyList()
+        } else null
+        val inbox = if (uid == ADMIN_UID) db.collection("privateChats").addSnapshotListener { snap, err ->
+            if (err != null) status = "تعذر تحميل المراسلات الخاصة."
+            else privateChats = snap?.documents?.map { d ->
+                PrivateChat(d.id, d.getString("memberName") ?: "عضو", d.getString("lastMessage") ?: "ابدأ المحادثة")
+            } ?: emptyList()
+        } else null
+        onDispose { settings.remove(); profile?.remove(); publicMessages.remove(); memberListener?.remove(); inbox?.remove() }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF167A4A), secondary = androidx.compose.ui.graphics.Color(0xFFC49A35))) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    DisposableEffect(selectedPrivateId, user?.uid) {
+        if (selectedPrivateId.isBlank() || user == null) return@DisposableEffect onDispose { }
+        val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
+            .orderBy("createdAt", Query.Direction.ASCENDING).limit(200)
+            .addSnapshotListener { snap, err ->
+                if (err != null) status = "تعذر تحميل الرسائل الخاصة: ${err.localizedMessage}"
+                else privateMessages = snap?.documents?.map { d ->
+                    ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
+                        d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
+                        false, "", "")
+                } ?: emptyList()
+            }
+        onDispose { listener.remove() }
+    }
+
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF55C98B), secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = Color(0xFF167A4A), secondary = Color(0xFFC49A35))) {
+        Surface(Modifier.fillMaxSize()) {
             if (user == null) {
-                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineSmall)
-                    Text("منصة التواصل الرسمية", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(24.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !adminMode && !registerMode, onClick = { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
-                        FilterChip(selected = registerMode, onClick = { adminMode = false; registerMode = true }, label = { Text("حساب جديد") })
-                        FilterChip(selected = adminMode, onClick = { adminMode = true; registerMode = false }, label = { Text("المدير") })
+                    Text("منصة التواصل الخاصة بالقناة")
+                    Spacer(Modifier.height(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(!adminMode && !registerMode, { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
+                        FilterChip(registerMode, { adminMode = false; registerMode = true }, label = { Text("حساب جديد") })
+                        FilterChip(adminMode, { adminMode = true; registerMode = false }, label = { Text("المدير") })
                     }
-                    if (registerMode) OutlinedTextField(name, { name = it }, label = { Text("الاسم الكامل") }, modifier = Modifier.fillMaxWidth())
-                    if (adminMode) OutlinedTextField(email, { email = it }, label = { Text("البريد الإلكتروني") }, modifier = Modifier.fillMaxWidth())
-                    else OutlinedTextField(phone, { phone = it }, label = { Text("رقم الهاتف") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                    if (registerMode) Field(name, { name = it }, "الاسم الكامل")
+                    if (adminMode) Field(email, { email = it }, "البريد الإلكتروني")
+                    else Field(phone, { phone = it }, "رقم الهاتف", KeyboardType.Phone)
                     OutlinedTextField(password, { password = it }, label = { Text("الرقم السري") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = {
-                        status = ""
-                        val cleanPhone = phone.filter(Char::isDigit)
-                        if (password.length < 6 || (!adminMode && cleanPhone.length < 7) || (registerMode && name.isBlank())) {
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                        val clean = phone.filter(Char::isDigit)
+                        if (password.length < 6 || (!adminMode && clean.length < 7) || (registerMode && name.trim().length < 2) || (adminMode && email.isBlank())) {
                             status = "تحقق من البيانات؛ الرقم السري 6 خانات على الأقل."
                         } else {
                             val task = if (adminMode) auth.signInWithEmailAndPassword(email.trim(), password)
-                            else if (registerMode) auth.createUserWithEmailAndPassword("member.$cleanPhone$MEMBER_DOMAIN", password)
-                            else auth.signInWithEmailAndPassword("member.$cleanPhone$MEMBER_DOMAIN", password)
+                            else if (registerMode) auth.createUserWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
+                            else auth.signInWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
                             task.addOnSuccessListener { result ->
                                 if (registerMode && result.user != null) {
-                                    val uid = result.user!!.uid
-                                    db.document("members/$uid").set(mapOf("name" to name.trim(), "phone" to cleanPhone, "avatar" to "🙂", "createdAt" to FieldValue.serverTimestamp(), "role" to "member", "isSuspended" to false))
-                                        .addOnFailureListener { status = "تم إنشاء الحساب لكن تعذر حفظ الملف: ${it.localizedMessage}" }
+                                    db.document("members/${result.user!!.uid}").set(mapOf(
+                                        "name" to name.trim(), "phone" to clean, "avatar" to "🙂",
+                                        "createdAt" to FieldValue.serverTimestamp(), "role" to "member", "isSuspended" to false
+                                    )).addOnFailureListener { status = "تعذر حفظ الملف: ${it.localizedMessage}" }
                                 }
                             }.addOnFailureListener { status = "تعذر تسجيل الدخول: ${it.localizedMessage}" }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (registerMode) "إنشاء الحساب" else "دخول") }
+                    }) { Text(if (registerMode) "إنشاء الحساب" else "دخول") }
                     if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
                 }
             } else {
-                Column(Modifier.fillMaxSize().padding(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column { Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.titleLarge); Text(if (isAdmin) "المدير الرئيسي" else "الدردشة العامة") }
-                        TextButton(onClick = { auth.signOut() }) { Text("خروج") }
+                Column(Modifier.fillMaxSize()) {
+                    TopAppBar(
+                        title = { Column { Text("معرفة راتبي + الأخبار"); Text(if (isAdmin) "لوحة المدير الرئيسي" else "مرحباً ${profileName.ifBlank { "بك" }}", style = MaterialTheme.typography.labelSmall) } },
+                        actions = { IconButton(onClick = { dark = !dark }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
+                    )
+                    NavigationBar {
+                        NavigationBarItem(tab == "chat", { tab = "chat" }, icon = { Icon(Icons.Default.Chat, null) }, label = { Text("الدردشة") })
+                        if (isAdmin) NavigationBarItem(tab == "members", { tab = "members" }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("الأعضاء") })
+                        NavigationBarItem(tab == "private", { tab = "private"; if (!isAdmin) openPrivate(db, user!!.uid, profileName, { selectedPrivateId = it; selectedPrivateName = "مدير القناة" }, { status = it }) }, icon = { Icon(Icons.Default.Markunread, null) }, label = { Text("الخاص") })
+                        NavigationBarItem(tab == "profile", { tab = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("ملفي") })
                     }
-                    Text(if (chatOpen) "الدردشة مفتوحة" else "الدردشة مغلقة")
-                    if (!isAdmin && suspended) Text("حسابك معلّق من الإدارة.", color = MaterialTheme.colorScheme.error)
-                    if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false) {
-                        items(messages, key = { it.id }) { msg ->
-                            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Text("${msg.avatar}  ${msg.name}", style = MaterialTheme.typography.labelMedium)
-                                    Text(msg.text)
+                    if (status.isNotBlank()) Text(status, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    when (tab) {
+                        "chat" -> {
+                            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(if (chatOpen) "حالة الدردشة: مفتوحة" else "حالة الدردشة: مغلقة", color = if (chatOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                                    if (isAdmin) TextButton(onClick = {
+                                        db.document("settings/chat").set(mapOf("isOpen" to !chatOpen), com.google.firebase.firestore.SetOptions.merge())
+                                            .addOnFailureListener { status = "تعذر تغيير الحالة: ${it.localizedMessage}" }
+                                    }) { Text(if (chatOpen) "إغلاق للجميع" else "فتح للجميع") }
+                                }
+                                pinned?.let { p ->
+                                    Card(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) { Text("📌 إعلان مثبت", color = MaterialTheme.colorScheme.primary); Text(p["text"]?.toString() ?: "") }
+                                            if (isAdmin) IconButton(onClick = { db.document("settings/chat").update("pinnedMessage", null).addOnFailureListener { status = it.localizedMessage ?: "خطأ" } }) { Icon(Icons.Default.Close, "إلغاء التثبيت") }
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث في الرسائل") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+                                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                                    val shown = messages.filter { search.isBlank() || it.text.contains(search, true) || it.name.contains(search, true) }
+                                    items(shown, key = { it.id }) { msg ->
+                                        MessageCard(msg, isAdmin || msg.uid == user?.uid, isAdmin, onReply = { replying = msg }, onEdit = { editing = msg; editText = msg.text },
+                                            onDelete = { db.collection("messages").document(msg.id).delete().addOnFailureListener { status = it.localizedMessage ?: "تعذر الحذف" } },
+                                            onPin = { db.document("settings/chat").set(mapOf("pinnedMessage" to mapOf("id" to msg.id, "text" to msg.text, "name" to msg.name, "pinnedAt" to FieldValue.serverTimestamp())), com.google.firebase.firestore.SetOptions.merge()).addOnFailureListener { status = it.localizedMessage ?: "تعذر التثبيت" } })
+                                    }
+                                }
+                                if (!isAdmin && suspended) Text("حسابك معلّق من الإدارة، لا يمكنك إرسال الرسائل.", color = MaterialTheme.colorScheme.error)
+                                replying?.let { r ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("رد على ${r.name}: ${r.text.take(55)}", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                        IconButton(onClick = { replying = null }) { Icon(Icons.Default.Close, "إلغاء الرد") }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = (isAdmin || (chatOpen && !suspended)), maxLines = 4)
+                                    IconButton(enabled = draft.isNotBlank() && (isAdmin || (chatOpen && !suspended)), onClick = {
+                                        val msgText = draft.trim()
+                                        val uid = user!!.uid
+                                        val profileRef = db.document("members/$uid")
+                                        val send: (String, String) -> Unit = { sender, avatar ->
+                                            val data = mutableMapOf<String, Any>("text" to msgText, "name" to sender, "avatar" to avatar, "uid" to uid, "createdAt" to FieldValue.serverTimestamp())
+                                            replying?.let { data["replyToName"] = it.name; data["replyToText"] = it.text; data["replyToId"] = it.id }
+                                            db.collection("messages").add(data).addOnSuccessListener { draft = ""; replying = null }.addOnFailureListener { status = "تعذر الإرسال: ${it.localizedMessage}" }
+                                        }
+                                        if (isAdmin) send("المدير الرئيسي", "👑") else profileRef.get().addOnSuccessListener { p -> send(p.getString("name") ?: "عضو", p.getString("avatar") ?: "🙂") }.addOnFailureListener { status = it.localizedMessage ?: "تعذر قراءة الملف" }
+                                    }) { Icon(Icons.Default.Send, "إرسال") }
                                 }
                             }
                         }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = chatOpen && !suspended)
-                        IconButton(enabled = draft.isNotBlank() && chatOpen && !suspended, onClick = {
-                            val text = draft.trim()
-                            val uid = user?.uid ?: return@IconButton
-                            db.document("members/$uid").get().addOnSuccessListener { profile ->
-                                val senderName = if (isAdmin) "المدير" else profile.getString("name") ?: "عضو"
-                                val avatar = if (isAdmin) "👑" else profile.getString("avatar") ?: "🙂"
-                                db.collection("messages").add(mapOf("text" to text, "name" to senderName, "avatar" to avatar, "uid" to uid, "createdAt" to FieldValue.serverTimestamp()))
-                                    .addOnSuccessListener { draft = "" }
-                                    .addOnFailureListener { status = "تعذر إرسال الرسالة: ${it.localizedMessage}" }
+                        "members" -> {
+                            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                                Text("إدارة المشتركين", style = MaterialTheme.typography.titleLarge)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    StatCard("إجمالي", members.size.toString(), Modifier.weight(1f))
+                                    StatCard("مفعّلون", members.count { !it.suspended }.toString(), Modifier.weight(1f))
+                                    StatCard("معلّقون", members.count { it.suspended }.toString(), Modifier.weight(1f))
+                                }
+                                var memberSearch by remember { mutableStateOf("") }
+                                OutlinedTextField(memberSearch, { memberSearch = it }, Modifier.fillMaxWidth(), label = { Text("بحث بالاسم أو الهاتف") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+                                LazyColumn {
+                                    items(members.filter { it.name.contains(memberSearch, true) || it.phone.contains(memberSearch) }, key = { it.id }) { m ->
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                            Column(Modifier.padding(10.dp)) {
+                                                Text("${m.avatar}  ${m.name}", style = MaterialTheme.typography.titleMedium)
+                                                Text("الهاتف: ${m.phone}")
+                                                Text(if (m.suspended) "الحالة: معلّق" else "الحالة: نشط", color = if (m.suspended) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    OutlinedButton(onClick = { db.document("members/${m.id}").update("isSuspended", !m.suspended).addOnFailureListener { status = it.localizedMessage ?: "تعذر التحديث" } }) { Text(if (m.suspended) "إعادة التفعيل" else "تعليق") }
+                                                    Button(onClick = { openPrivate(db, m.id, m.name, { selectedPrivateId = it; selectedPrivateName = m.name; tab = "private" }, { status = it }) }) { Icon(Icons.Default.Send, null); Text("مراسلة") }
+                                                    TextButton(onClick = { status = "لحذف سجل العضو، استخدم زر الحذف بعد التأكيد."; /* deletion is deliberately not exposed here */ }) { Text("تفاصيل") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                        }) { Icon(Icons.Default.Send, contentDescription = "إرسال") }
-                    }
-                    if (isAdmin) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = {
-                            db.document("settings/chat").update("isOpen", !chatOpen)
-                                .addOnFailureListener { status = "تعذر تغيير حالة الدردشة: ${it.localizedMessage}" }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(if (chatOpen) "إغلاق الدردشة للجميع" else "فتح الدردشة للجميع") }
+                        }
+                        "private" -> {
+                            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                                if (isAdmin && selectedPrivateId.isBlank()) {
+                                    Text("المراسلات الخاصة", style = MaterialTheme.typography.titleLarge)
+                                    Text("اختر عضواً لفتح محادثته مع المدير.")
+                                    LazyColumn {
+                                        items(privateChats, key = { it.id }) { c ->
+                                            ListItem(headlineContent = { Text(c.name) }, supportingContent = { Text(c.last) }, leadingContent = { Icon(Icons.Default.Person, null) }, modifier = Modifier.clickable { selectedPrivateId = c.id; selectedPrivateName = c.name })
+                                            HorizontalDivider()
+                                        }
+                                        items(members.filter { m -> privateChats.none { it.id == m.id } }, key = { it.id }) { m ->
+                                            ListItem(headlineContent = { Text(m.name) }, supportingContent = { Text("بدء محادثة خاصة") }, leadingContent = { Icon(Icons.Default.PersonAdd, null) }, modifier = Modifier.clickable { openPrivate(db, m.id, m.name, { selectedPrivateId = it; selectedPrivateName = m.name }, { status = it }) })
+                                        }
+                                    }
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isAdmin) IconButton(onClick = { selectedPrivateId = "" }) { Icon(Icons.Default.ArrowBack, "رجوع") }
+                                        Column { Text(if (isAdmin) "محادثة مع $selectedPrivateName" else "مراسلة مدير القناة", style = MaterialTheme.typography.titleMedium); Text("محادثة خاصة بين العضو والمدير فقط.", style = MaterialTheme.typography.labelSmall) }
+                                    }
+                                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                                        items(privateMessages, key = { it.id }) { msg -> MessageCard(msg, false, false, {}, {}, {}, {}) }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("رسالة خاصة") }, maxLines = 3, enabled = !suspended || isAdmin)
+                                        IconButton(enabled = draft.isNotBlank() && (!suspended || isAdmin), onClick = {
+                                            val uid = user!!.uid
+                                            val sendPrivate: (String, String) -> Unit = { sender, avatar ->
+                                                val ref = db.collection("privateChats").document(selectedPrivateId)
+                                                ref.collection("messages").add(mapOf("text" to draft.trim(), "uid" to uid, "name" to sender, "avatar" to avatar, "createdAt" to FieldValue.serverTimestamp()))
+                                                    .addOnSuccessListener {
+                                                        ref.set(mapOf("memberId" to selectedPrivateId, "memberName" to if (isAdmin) selectedPrivateName else profileName, "adminUid" to ADMIN_UID, "lastMessage" to draft.trim(), "lastSenderUid" to uid, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
+                                                        draft = ""
+                                                    }.addOnFailureListener { status = "تعذر إرسال الخاص: ${it.localizedMessage}" }
+                                            }
+                                            if (isAdmin) sendPrivate("المدير الرئيسي", "👑") else sendPrivate(profileName.ifBlank { "عضو" }, profileAvatar)
+                                        }) { Icon(Icons.Default.Send, "إرسال") }
+                                    }
+                                }
+                            }
+                        }
+                        "profile" -> {
+                            Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("الملف الشخصي", style = MaterialTheme.typography.titleLarge)
+                                Spacer(Modifier.height(12.dp))
+                                Text(if (isAdmin) "👑" else profileAvatar, style = MaterialTheme.typography.displayLarge)
+                                if (isAdmin) {
+                                    Text("المدير الرئيسي")
+                                    Text("ملف الإدارة محمي من التعديل.")
+                                } else {
+                                    OutlinedTextField(profileName, { profileName = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") })
+                                    Spacer(Modifier.height(10.dp))
+                                    Text("اختر صورتك الرمزية")
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        avatars.take(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        avatars.drop(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
+                                    }
+                                    Text("رقم الهاتف لا يمكن تغييره من التطبيق.", style = MaterialTheme.typography.bodySmall)
+                                    Button(onClick = {
+                                        if (profileName.trim().length !in 2..50) status = "الاسم يجب أن يكون من حرفين إلى 50 حرفاً."
+                                        else db.document("members/${user!!.uid}").update(mapOf("name" to profileName.trim(), "avatar" to profileAvatar)).addOnSuccessListener { status = "تم تحديث الملف الشخصي." }.addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
+                                    }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
+                                }
+                                Spacer(Modifier.height(20.dp))
+                                OutlinedButton(onClick = { dark = !dark }, modifier = Modifier.fillMaxWidth()) { Text(if (dark) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي") }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    if (editing != null) {
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("تعديل الرسالة") },
+            text = { OutlinedTextField(editText, { editText = it }, label = { Text("نص الرسالة") }) },
+            confirmButton = { TextButton(onClick = {
+                val item = editing!!
+                if (editText.trim().isBlank()) status = "لا يمكن حفظ رسالة فارغة."
+                else db.collection("messages").document(item.id).update(mapOf("text" to editText.trim(), "editedAt" to FieldValue.serverTimestamp())).addOnFailureListener { status = it.localizedMessage ?: "تعذر التعديل" }
+                editing = null
+            }) { Text("حفظ") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("إلغاء") } })
+    }
+}
+
+@Composable
+private fun Field(value: String, change: (String) -> Unit, label: String, type: KeyboardType = KeyboardType.Text) {
+    OutlinedTextField(value, change, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = type), modifier = Modifier.fillMaxWidth(), singleLine = true)
+}
+
+@Composable
+private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier.padding(vertical = 8.dp)) { Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(value, style = MaterialTheme.typography.titleLarge); Text(label, style = MaterialTheme.typography.labelSmall) } }
+}
+
+@Composable
+private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(10.dp)) {
+            Text("${msg.avatar}  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (msg.replyText.isNotBlank()) Text("↪ ${msg.replyName}: ${msg.replyText}", style = MaterialTheme.typography.labelSmall)
+            Text(msg.text)
+            if (msg.edited) Text("تم التعديل", style = MaterialTheme.typography.labelSmall)
+            if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = onReply) { Text("رد") }
+                TextButton(onClick = onEdit) { Text("تعديل") }
+                TextButton(onClick = onDelete) { Text("حذف") }
+                if (admin) TextButton(onClick = onPin) { Text("تثبيت") }
+            }
+        }
+    }
+}
+
+private fun openPrivate(db: FirebaseFirestore, memberId: String, memberName: String, onOpened: (String) -> Unit, onError: (String) -> Unit) {
+    val ref = db.collection("privateChats").document(memberId)
+    ref.get().addOnSuccessListener { snap ->
+        if (snap.exists()) onOpened(memberId)
+        else ref.set(mapOf("memberId" to memberId, "memberName" to memberName, "adminUid" to ADMIN_UID, "createdAt" to FieldValue.serverTimestamp()))
+            .addOnSuccessListener { onOpened(memberId) }
+            .addOnFailureListener { onError("تعذر فتح المحادثة الخاصة: ${it.localizedMessage}") }
+    }.addOnFailureListener { onError("تعذر فتح المحادثة الخاصة: ${it.localizedMessage}") }
 }
