@@ -502,7 +502,7 @@ private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, on
                         ref.get().addOnSuccessListener { existing -> if (existing.getString("emoji") == emoji) ref.delete() else ref.set(mapOf("uid" to currentUid, "emoji" to emoji, "updatedAt" to FieldValue.serverTimestamp())) }
                     }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("$emoji ${reactionCounts[emoji] ?: 0}") } }
                 }
-                if (msg.uid == currentUid && readCount > 0) Text("قُرئت بواسطة $readCount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if ((msg.uid == currentUid || admin) && readCount > 0) Text("قُرئت بواسطة $readCount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = onReply) { Text("رد") }
