@@ -1,6 +1,15 @@
 package com.maarefa.ratbynews
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -43,9 +52,9 @@ class MainActivity : ComponentActivity() {
 private data class ChatMessage(
     val id: String, val uid: String, val name: String, val text: String,
     val avatar: String, val edited: Boolean, val replyName: String, val replyText: String,
-    val createdAt: Date? = null
+    val createdAt: Date? = null, val photoData: String = ""
 )
-private data class Member(val id: String, val name: String, val phone: String, val avatar: String, val suspended: Boolean)
+private data class Member(val id: String, val name: String, val phone: String, val avatar: String, val suspended: Boolean, val photoData: String = "")
 private data class PrivateChat(val id: String, val name: String, val last: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +82,19 @@ private fun MaarefaApp() {
     var selectedPrivateName by remember { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
     var profileAvatar by remember { mutableStateOf("🙂") }
+    var profilePhoto by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            val encoded = compressProfilePhoto(context, uri)
+            if (encoded == null) status = "تعذر قراءة الصورة أو حجمها كبير."
+            else {
+                db.document("members/${user!!.uid}").update("photoData", encoded)
+                    .addOnSuccessListener { profilePhoto = encoded; status = "تم حفظ الصورة الشخصية." }
+                    .addOnFailureListener { status = "تعذر حفظ الصورة: ${it.localizedMessage}" }
+            }
+        }
+    }
     var dark by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<ChatMessage?>(null) }
@@ -103,6 +125,7 @@ private fun MaarefaApp() {
                 suspended = snap == null || !snap.exists() || snap.getBoolean("isSuspended") == true
                 profileName = snap?.getString("name") ?: ""
                 profileAvatar = snap?.getString("avatar") ?: "🙂"
+                profilePhoto = snap?.getString("photoData") ?: ""
             }
         } else null
         val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
@@ -111,14 +134,14 @@ private fun MaarefaApp() {
                 else messages = snap?.documents?.reversed()?.map { d ->
                     ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
                         d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "", d.getTimestamp("createdAt")?.toDate())
+                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
                 } ?: emptyList()
             }
         val memberListener = if (uid == ADMIN_UID) db.collection("members").addSnapshotListener { snap, err ->
             if (err != null) status = "تعذر تحميل الأعضاء: ${err.localizedMessage}"
             else members = snap?.documents?.map { d ->
                 Member(d.id, d.getString("name") ?: "عضو", d.getString("phone") ?: "",
-                    d.getString("avatar") ?: "🙂", d.getBoolean("isSuspended") == true)
+                    d.getString("avatar") ?: "🙂", d.getBoolean("isSuspended") == true, d.getString("photoData") ?: "")
             }?.sortedBy { it.name } ?: emptyList()
         } else null
         val inbox = if (uid == ADMIN_UID) db.collection("privateChats").addSnapshotListener { snap, err ->
@@ -173,7 +196,7 @@ private fun MaarefaApp() {
                             task.addOnSuccessListener { result ->
                                 if (registerMode && result.user != null) {
                                     db.document("members/${result.user!!.uid}").set(mapOf(
-                                        "name" to name.trim(), "phone" to clean, "avatar" to "🙂",
+                                        "name" to name.trim(), "phone" to clean, "avatar" to "🙂", "photoData" to "",
                                         "createdAt" to FieldValue.serverTimestamp(), "role" to "member", "isSuspended" to false
                                     )).addOnFailureListener { status = "تعذر حفظ الملف: ${it.localizedMessage}" }
                                 }
@@ -237,6 +260,7 @@ private fun MaarefaApp() {
                                         val profileRef = db.document("members/$uid")
                                         val send: (String, String) -> Unit = { sender, avatar ->
                                             val data = mutableMapOf<String, Any>("text" to msgText, "name" to sender, "avatar" to avatar, "uid" to uid, "createdAt" to FieldValue.serverTimestamp())
+                                            if (!isAdmin && profilePhoto.isNotBlank()) data["photoData"] = profilePhoto
                                             replying?.let { data["replyToName"] = it.name; data["replyToText"] = it.text; data["replyToId"] = it.id }
                                             db.collection("messages").add(data).addOnSuccessListener { draft = ""; replying = null }.addOnFailureListener { status = "تعذر الإرسال: ${it.localizedMessage}" }
                                         }
@@ -259,7 +283,7 @@ private fun MaarefaApp() {
                                     items(members.filter { it.name.contains(memberSearch, true) || it.phone.contains(memberSearch) }, key = { it.id }) { m ->
                                         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                             Column(Modifier.padding(10.dp)) {
-                                                Text("${m.avatar}  ${m.name}", style = MaterialTheme.typography.titleMedium)
+                                                Row(verticalAlignment = Alignment.CenterVertically) { ProfilePhoto(m.photoData, m.avatar, 42); Text("  ${m.name}", style = MaterialTheme.typography.titleMedium) }
                                                 Text("الهاتف: ${m.phone}")
                                                 Text(if (m.suspended) "الحالة: معلّق" else "الحالة: نشط", color = if (m.suspended) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -317,14 +341,18 @@ private fun MaarefaApp() {
                             Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("الملف الشخصي", style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(12.dp))
-                                Text(if (isAdmin) "👑" else profileAvatar, style = MaterialTheme.typography.displayLarge)
+                                if (isAdmin) Text("👑", style = MaterialTheme.typography.displayLarge) else ProfilePhoto(profilePhoto, profileAvatar, 112)
                                 if (isAdmin) {
                                     Text("المدير الرئيسي")
                                     Text("ملف الإدارة محمي من التعديل.")
                                 } else {
                                     OutlinedTextField(profileName, { profileName = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") })
                                     Spacer(Modifier.height(10.dp))
-                                    Text("اختر صورتك الرمزية")
+                                    Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text("اختيار صورة من الهاتف") }
+                                    if (profilePhoto.isNotBlank()) TextButton(onClick = {
+                                        db.document("members/${user!!.uid}").update("photoData", "").addOnSuccessListener { profilePhoto = ""; status = "تم حذف الصورة الشخصية." }.addOnFailureListener { status = it.localizedMessage ?: "تعذر حذف الصورة" }
+                                    }) { Text("إزالة الصورة") }
+                                    Text("أو اختر رمزاً")
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         avatars.take(5).forEach { a -> FilterChip(profileAvatar == a, { profileAvatar = a }, label = { Text(a) }) }
                                     }
@@ -334,7 +362,7 @@ private fun MaarefaApp() {
                                     Text("رقم الهاتف لا يمكن تغييره من التطبيق.", style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = {
                                         if (profileName.trim().length !in 2..50) status = "الاسم يجب أن يكون من حرفين إلى 50 حرفاً."
-                                        else db.document("members/${user!!.uid}").update(mapOf("name" to profileName.trim(), "avatar" to profileAvatar)).addOnSuccessListener { status = "تم تحديث الملف الشخصي." }.addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
+                                        else db.document("members/${user!!.uid}").update(mapOf("name" to profileName.trim(), "avatar" to profileAvatar, "photoData" to profilePhoto)).addOnSuccessListener { status = "تم تحديث الملف الشخصي." }.addOnFailureListener { status = "تعذر الحفظ: ${it.localizedMessage}" }
                                     }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
                                 }
                                 Spacer(Modifier.height(20.dp))
@@ -376,7 +404,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: () -> Unit) {
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(10.dp)) {
-            Text("${msg.avatar}  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically) { ProfilePhoto(msg.photoData, msg.avatar, 34); Text("  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
             if (msg.replyText.isNotBlank()) Text("↪ ${msg.replyName}: ${msg.replyText}", style = MaterialTheme.typography.labelSmall)
             Text(msg.text)
             if (msg.createdAt != null) Text(formatMessageTime(msg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -399,4 +427,37 @@ private fun openPrivate(db: FirebaseFirestore, memberId: String, memberName: Str
             .addOnSuccessListener { onOpened(memberId) }
             .addOnFailureListener { onError("تعذر فتح المحادثة الخاصة: ${it.localizedMessage}") }
     }.addOnFailureListener { onError("تعذر فتح المحادثة الخاصة: ${it.localizedMessage}") }
+}
+
+@Composable
+private fun ProfilePhoto(photoData: String, fallback: String, size: Int) {
+    val bitmap = remember(photoData) {
+        try {
+            if (photoData.isBlank()) null else {
+                val bytes = Base64.decode(photoData, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
+        } catch (_: Exception) { null }
+    }
+    if (bitmap != null) Image(bitmap, "الصورة الشخصية", Modifier.size(size.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) { Text(fallback, style = MaterialTheme.typography.headlineMedium) }
+}
+
+private fun compressProfilePhoto(context: android.content.Context, uri: Uri): String? {
+    return try {
+        val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+        val scale = minOf(1f, 512f / maxOf(source.width, source.height))
+        val resized = if (scale < 1f) Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true) else source
+        var quality = 70
+        var bytes: ByteArray
+        do {
+            val output = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            bytes = output.toByteArray()
+            quality -= 10
+        } while (bytes.size > 180_000 && quality >= 30)
+        if (resized !== source) resized.recycle()
+        source.recycle()
+        if (bytes.size > 180_000) null else Base64.encodeToString(bytes, Base64.NO_WRAP)
+    } catch (_: Exception) { null }
 }
