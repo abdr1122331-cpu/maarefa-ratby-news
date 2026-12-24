@@ -36,7 +36,8 @@ jobs:
       - name: Prepare stable release signing key
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          printf "%s" "$ANDROID_KEYSTORE_BASE64" | tr -d "[:space:]" | base64 --decode > android/app/release.keystore
+          test -s android/app/release.keystore || { echo "Decoded keystore is empty"; exit 1; }
       - name: Build signed release APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         working-directory: android
