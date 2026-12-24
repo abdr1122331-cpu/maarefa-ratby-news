@@ -24,6 +24,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val ADMIN_UID = "DSWeq5pJSJRfmVd8c8waFKjuIif2"
 private const val MEMBER_DOMAIN = "@members.maarefa-chat.com"
@@ -39,7 +42,8 @@ class MainActivity : ComponentActivity() {
 
 private data class ChatMessage(
     val id: String, val uid: String, val name: String, val text: String,
-    val avatar: String, val edited: Boolean, val replyName: String, val replyText: String
+    val avatar: String, val edited: Boolean, val replyName: String, val replyText: String,
+    val createdAt: Date? = null
 )
 private data class Member(val id: String, val name: String, val phone: String, val avatar: String, val suspended: Boolean)
 private data class PrivateChat(val id: String, val name: String, val last: String)
@@ -107,7 +111,7 @@ private fun MaarefaApp() {
                 else messages = snap?.documents?.reversed()?.map { d ->
                     ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
                         d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "")
+                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "", d.getTimestamp("createdAt")?.toDate())
                 } ?: emptyList()
             }
         val memberListener = if (uid == ADMIN_UID) db.collection("members").addSnapshotListener { snap, err ->
@@ -135,7 +139,7 @@ private fun MaarefaApp() {
                 else privateMessages = snap?.documents?.map { d ->
                     ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
                         d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        false, "", "")
+                        false, "", "", d.getTimestamp("createdAt")?.toDate())
                 } ?: emptyList()
             }
         onDispose { listener.remove() }
@@ -356,6 +360,8 @@ private fun MaarefaApp() {
     }
 }
 
+private fun formatMessageTime(date: Date): String = SimpleDateFormat("yyyy/MM/dd  hh:mm a", Locale.getDefault()).format(date)
+
 @Composable
 private fun Field(value: String, change: (String) -> Unit, label: String, type: KeyboardType = KeyboardType.Text) {
     OutlinedTextField(value, change, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = type), modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -373,6 +379,7 @@ private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, on
             Text("${msg.avatar}  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             if (msg.replyText.isNotBlank()) Text("↪ ${msg.replyName}: ${msg.replyText}", style = MaterialTheme.typography.labelSmall)
             Text(msg.text)
+            if (msg.createdAt != null) Text(formatMessageTime(msg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (msg.edited) Text("تم التعديل", style = MaterialTheme.typography.labelSmall)
             if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 TextButton(onClick = onReply) { Text("رد") }
