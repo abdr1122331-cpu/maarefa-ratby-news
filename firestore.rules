@@ -31,6 +31,16 @@ service cloud.firestore {
     match /settings/chat {
       allow read: if signedIn();
       allow write: if isAdmin();
+
+      match /typing/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.typing is bool
+          && request.resource.data.name is string;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     // The administrator's private profile and photo are writable only by the administrator.
@@ -139,6 +149,29 @@ service cloud.firestore {
           signedIn()
           && request.auth.uid == resource.data.uid
         );
+
+      match /reactions/{uid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.emoji in ['👍','❤️','😂','👏','🙏'];
+        allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      }
+
+      match /reads/{uid} {
+        function parentMessage() {
+          return get(/databases/$(database)/documents/messages/$(messageId)).data;
+        }
+        allow read: if signedIn()
+          && (isAdmin() || parentMessage().uid == request.auth.uid || request.auth.uid == uid);
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && parentMessage().uid != request.auth.uid;
+        allow update: if false;
+        allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      }
     }
   }
 }
