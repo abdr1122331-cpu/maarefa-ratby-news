@@ -324,7 +324,7 @@ private fun MaarefaApp() {
                                         Column { Text(if (isAdmin) "محادثة مع $selectedPrivateName" else "مراسلة مدير القناة", style = MaterialTheme.typography.titleMedium); Text("محادثة خاصة بين العضو والمدير فقط.", style = MaterialTheme.typography.labelSmall) }
                                     }
                                     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                                        items(privateMessages, key = { it.id }) { msg -> MessageCard(msg, false, false, {}, {}, {}, {}) }
+                                        items(privateMessages, key = { it.id }) { msg -> MessageCard(msg, false, false, {}, {}, {}, {}, db, user?.uid ?: "", false) }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("رسالة خاصة") }, maxLines = 3, enabled = !suspended || isAdmin)
