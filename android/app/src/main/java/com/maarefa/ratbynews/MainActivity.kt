@@ -162,7 +162,7 @@ private fun MaarefaApp() {
                 else privateMessages = snap?.documents?.map { d ->
                     ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
                         d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        false, "", "", d.getTimestamp("createdAt")?.toDate())
+                        false, "", "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
                 } ?: emptyList()
             }
         onDispose { listener.remove() }
@@ -325,7 +325,7 @@ private fun MaarefaApp() {
                                             val uid = user!!.uid
                                             val sendPrivate: (String, String) -> Unit = { sender, avatar ->
                                                 val ref = db.collection("privateChats").document(selectedPrivateId)
-                                                ref.collection("messages").add(mapOf("text" to draft.trim(), "uid" to uid, "name" to sender, "avatar" to avatar, "createdAt" to FieldValue.serverTimestamp()))
+                                                ref.collection("messages").add(mapOf("text" to draft.trim(), "uid" to uid, "name" to sender, "avatar" to avatar, "photoData" to if (isAdmin) "" else profilePhoto, "createdAt" to FieldValue.serverTimestamp()))
                                                     .addOnSuccessListener {
                                                         ref.set(mapOf("memberId" to selectedPrivateId, "memberName" to if (isAdmin) selectedPrivateName else profileName, "adminUid" to ADMIN_UID, "lastMessage" to draft.trim(), "lastSenderUid" to uid, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge())
                                                         draft = ""
