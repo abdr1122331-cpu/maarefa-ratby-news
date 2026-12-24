@@ -33,6 +33,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // The administrator's private profile and photo are writable only by the administrator.
+    match /settings/adminProfile {
+      allow read, write: if isAdmin();
+    }
+
     match /members/{memberId} {
       allow create: if signedIn()
         && request.auth.uid == memberId
