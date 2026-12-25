@@ -243,6 +243,7 @@ private fun MaarefaApp() {
 
     DisposableEffect(selectedPrivateId, user?.uid) {
         if (selectedPrivateId.isBlank() || user == null) return@DisposableEffect onDispose { }
+        val currentUid = user.uid
         var firstPrivateSnapshot = true
         val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
             .orderBy("createdAt", Query.Direction.ASCENDING).limit(200)
@@ -253,7 +254,7 @@ private fun MaarefaApp() {
                     else snap.documentChanges.filter { it.type == com.google.firebase.firestore.DocumentChange.Type.ADDED }
                         .forEach { change ->
                             val incoming = change.document
-                            if (incoming.getString("uid") != uid) {
+                            if (incoming.getString("uid") != currentUid) {
                                 showIncomingMessageNotification(
                                     context, incoming.id.hashCode(),
                                     "رسالة خاصة من ${incoming.getString("name") ?: "المدير"}",
