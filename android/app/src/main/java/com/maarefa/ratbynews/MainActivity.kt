@@ -201,7 +201,7 @@ private fun MaarefaApp() {
     val uiPrefs = remember { context.getSharedPreferences("maarefa_ui", Context.MODE_PRIVATE) }
     var dark by remember { mutableStateOf(uiPrefs.getBoolean("dark_mode", false)) }
     var dataSaver by remember { mutableStateOf(uiPrefs.getBoolean("data_saver", false)) }
-    var themeChoice by remember { mutableStateOf(uiPrefs.getString("theme", "green") ?: "green") }
+    var themeChoice by remember { mutableStateOf(uiPrefs.getString("theme", "plum") ?: "plum") }
     var chatFilter by remember { mutableStateOf("all") }
     var typingUsers by remember { mutableStateOf(emptyList<String>()) }
     var showClearChatConfirm by remember { mutableStateOf(false) }
@@ -576,7 +576,7 @@ private fun MaarefaApp() {
                                         Divider(Modifier.padding(vertical = 10.dp))
                                         Text("ألوان التطبيق", style = MaterialTheme.typography.titleSmall)
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            listOf("green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) ->
+                                            listOf("plum" to "خمري", "green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) ->
                                                 FilterChip(selected = themeChoice == key, onClick = { themeChoice = key; uiPrefs.edit().putString("theme", key).apply() }, label = { Text(label) })
                                             }
                                         }
