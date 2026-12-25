@@ -498,12 +498,27 @@ private fun MaarefaApp() {
                                                 override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
                                                     if (intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
                                                     try { context.unregisterReceiver(this) } catch (_: Exception) {}
-                                                    val apkUri = android.content.ContentUris.withAppendedId(Uri.parse("content://downloads/my_downloads"), downloadId)
-                                                    val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    try {
+                                                        val query = DownloadManager.Query().setFilterById(downloadId)
+                                                        val successful = manager.query(query).use { cursor ->
+                                                            cursor.moveToFirst() && cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+                                                        }
+                                                        if (!successful) throw IllegalStateException("فشل تنزيل ملف التحديث")
+                                                        val apkFile = java.io.File(context.cacheDir, "maarefa-ratby-news-update.apk")
+                                                        manager.openDownloadedFile(downloadId).use { descriptor ->
+                                                            android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                                                                apkFile.outputStream().use { output -> input.copyTo(output) }
+                                                            }
+                                                        }
+                                                        val apkUri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+                                                        val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        context.startActivity(installIntent)
+                                                    } catch (installError: Exception) {
+                                                        updateStatus = "اكتمل التنزيل، لكن تعذر فتح التثبيت: ${installError.localizedMessage ?: "أعد المحاولة"}"
                                                     }
-                                                    context.startActivity(installIntent)
                                                 }
                                             }
                                             androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
