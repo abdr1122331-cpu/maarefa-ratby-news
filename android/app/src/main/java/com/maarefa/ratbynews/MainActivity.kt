@@ -1040,8 +1040,12 @@ private fun MessageCard(
         onDispose { reactions.remove(); reads?.remove() }
     }
 
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+    ) {
     Card(
-        modifier = Modifier.fillMaxWidth(0.92f).align(if (isMine) Alignment.End else Alignment.Start).padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(0.92f).padding(vertical = 4.dp),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (isMine) 6.dp else 20.dp, bottomStart = if (isMine) 20.dp else 6.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -1120,6 +1124,7 @@ private fun MessageCard(
                 }
             }
         }
+    }
     }
 }
 
