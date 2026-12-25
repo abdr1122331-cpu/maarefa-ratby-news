@@ -819,7 +819,7 @@ private suspend fun fetchLatestAppRelease(): Pair<Long, String> = withContext(Di
             val asset = assets.getJSONObject(i)
             if (asset.optString("name").endsWith(".apk")) { apkUrl = asset.optString("browser_download_url"); break }
         }
-        val versionCode = release.optString("tag_name").removePrefix("android-").toLongOrNull() ?: 0L
+        val versionCode = release.optString("body").lineSequence().firstOrNull { it.startsWith("versionCode=") }?.substringAfter("=")?.trim()?.toLongOrNull() ?: 0L
         if (apkUrl.isBlank() || versionCode <= 0L) throw IllegalStateException("لم يتم العثور على إصدار APK صالح.")
         versionCode to apkUrl
     } finally { connection.disconnect() }
