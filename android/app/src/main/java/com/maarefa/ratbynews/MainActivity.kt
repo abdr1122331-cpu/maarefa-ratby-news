@@ -321,10 +321,11 @@ private fun MaarefaApp() {
         onDispose { listener.remove() }
     }
 
-    val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); else -> Color(0xFF167A4A) }
+    val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); "green" -> Color(0xFF167A4A); else -> Color(0xFF351B38) }
+    val appShapes = Shapes(small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35))) {
-        Surface(Modifier.fillMaxSize()) {
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A), background = Color(0xFF17131A), surface = Color(0xFF241E27)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35), background = Color(0xFFF6F2ED), surface = Color.White), shapes = appShapes) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (locked && user != null) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Lock, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
@@ -342,39 +343,75 @@ private fun MaarefaApp() {
                     TextButton(onClick = { auth.signOut(); locked = false; securityPrefs.edit().putBoolean("needs_unlock", false).apply() }) { Text("تسجيل الخروج") }
                 }
             } else if (user == null) {
-                Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineSmall)
-                    Text("منصة التواصل الخاصة بالقناة")
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(!adminMode && !registerMode, { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
-                        FilterChip(registerMode, { adminMode = false; registerMode = true }, label = { Text("حساب جديد") })
-                        FilterChip(adminMode, { adminMode = true; registerMode = false }, label = { Text("المدير") })
-                    }
-                    if (registerMode) Field(name, { name = it }, "الاسم الكامل")
-                    if (adminMode) Field(email, { email = it }, "البريد الإلكتروني")
-                    else Field(phone, { phone = it }, "رقم الهاتف", KeyboardType.Phone)
-                    OutlinedTextField(password, { password = it }, label = { Text("الرقم السري") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Spacer(Modifier.height(12.dp))
-                    Button(modifier = Modifier.fillMaxWidth(), onClick = {
-                        val clean = phone.filter(Char::isDigit)
-                        if (password.length < 6 || (!adminMode && clean.length < 7) || (registerMode && name.trim().length < 2) || (adminMode && email.isBlank())) {
-                            status = "تحقق من البيانات؛ الرقم السري 6 خانات على الأقل."
-                        } else {
-                            val task = if (adminMode) auth.signInWithEmailAndPassword(email.trim(), password)
-                            else if (registerMode) auth.createUserWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
-                            else auth.signInWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
-                            task.addOnSuccessListener { result ->
-                                if (registerMode && result.user != null) {
-                                    db.document("members/${result.user!!.uid}").set(mapOf(
-                                        "name" to name.trim(), "phone" to clean, "avatar" to "🙂", "photoData" to "",
-                                        "createdAt" to FieldValue.serverTimestamp(), "role" to "member", "isSuspended" to false
-                                    )).addOnFailureListener { status = "تعذر حفظ الملف: ${it.localizedMessage}" }
-                                }
-                            }.addOnFailureListener { status = "تعذر تسجيل الدخول: ${it.localizedMessage}" }
+                    Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(88.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.AccountBalance, contentDescription = "شعار معرفة راتبي", tint = Color.White, modifier = Modifier.size(48.dp))
                         }
-                    }) { Text(if (registerMode) "إنشاء الحساب" else "دخول") }
-                    if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("مرحباً بك مجدداً", style = MaterialTheme.typography.titleLarge)
+                    Text("سجّل الدخول إلى حسابك بأمان", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(22.dp))
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(!adminMode && !registerMode, { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
+                                FilterChip(registerMode, { adminMode = false; registerMode = true }, label = { Text("حساب جديد") })
+                                FilterChip(adminMode, { adminMode = true; registerMode = false }, label = { Text("المدير") })
+                            }
+                            if (registerMode) Field(name, { name = it }, "الاسم الكامل")
+                            if (adminMode) Field(email, { email = it }, "البريد الإلكتروني")
+                            else Field(phone, { phone = it }, "رقم الهاتف", KeyboardType.Phone)
+                            OutlinedTextField(password, { password = it }, label = { Text("الرقم السري") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), singleLine = true)
+                            Button(modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(28.dp), onClick = {
+                                val clean = phone.filter(Char::isDigit)
+                                if (password.length < 6 || (!adminMode && clean.length < 7) || (registerMode && name.trim().length < 2) || (adminMode && email.isBlank())) {
+                                    status = "تحقق من البيانات؛ الرقم السري 6 خانات على الأقل."
+                                } else {
+                                    val task = if (adminMode) auth.signInWithEmailAndPassword(email.trim(), password)
+                                    else if (registerMode) auth.createUserWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
+                                    else auth.signInWithEmailAndPassword("member.$clean$MEMBER_DOMAIN", password)
+                                    task.addOnSuccessListener { result ->
+                                        if (registerMode && result.user != null) {
+                                            db.document("members/${result.user!!.uid}").set(mapOf(
+                                                "name" to name.trim(), "phone" to clean, "avatar" to "🙂", "photoData" to "",
+                                                "createdAt" to FieldValue.serverTimestamp(), "role" to "member", "isSuspended" to false
+                                            )).addOnFailureListener { status = "تعذر حفظ الملف: ${it.localizedMessage}" }
+                                        }
+                                    }.addOnFailureListener { status = "تعذر تسجيل الدخول: ${it.localizedMessage}" }
+                                }
+                            }) { Text(if (registerMode) "إنشاء الحساب" else "تسجيل الدخول", style = MaterialTheme.typography.titleMedium) }
+                            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    if (biometricEnabled) {
+                        Text("الدخول السريع", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = {
+                            (context as? MainActivity)?.authenticateWithBiometric(
+                                onSuccess = { locked = false; securityPrefs.edit().putBoolean("needs_unlock", false).apply() },
+                                onError = { status = it }
+                            )
+                        }, modifier = Modifier.size(64.dp)) { Icon(Icons.Default.Fingerprint, "الدخول بالبصمة", modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("انضم إلى مجتمع معرفة راتبي + الأخبار", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://whatsapp.com/channel/0029Vb6ouc3K5cDANJVzcH2R"))) }) {
+                            Icon(Icons.Default.Campaign, null); Text("قناة واتساب")
+                        }
+                        TextButton(onClick = { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://maarefa-ratby-news-7e9a9.web.app/"))) }) {
+                            Icon(Icons.Default.Language, null); Text("الموقع")
+                        }
+                    }
+                    Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
