@@ -991,41 +991,118 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun MessageCard(msg: ChatMessage, canManage: Boolean, admin: Boolean, onReply: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onPin: () -> Unit, db: FirebaseFirestore = FirebaseFirestore.getInstance(), currentUid: String = "", publicChat: Boolean = true) {
+private fun MessageCard(
+    msg: ChatMessage,
+    canManage: Boolean,
+    admin: Boolean,
+    onReply: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onPin: () -> Unit,
+    db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    currentUid: String = "",
+    publicChat: Boolean = true
+) {
     var reactionCounts by remember(msg.id) { mutableStateOf(emptyMap<String, Int>()) }
     var readCount by remember(msg.id) { mutableIntStateOf(0) }
+    val isMine = msg.uid == currentUid
+
     DisposableEffect(msg.id, publicChat) {
         if (!publicChat) return@DisposableEffect onDispose { }
         val base = db.collection("messages").document(msg.id)
-        val reactions = base.collection("reactions").addSnapshotListener { snap, _ -> reactionCounts = snap?.documents?.mapNotNull { it.getString("emoji") }?.groupingBy { it }?.eachCount() ?: emptyMap() }
-        val reads = if (msg.uid == currentUid || admin) base.collection("reads").addSnapshotListener { snap, _ -> readCount = snap?.size() ?: 0 } else null
-        if (msg.uid != currentUid && currentUid.isNotBlank()) {
+        val reactions = base.collection("reactions").addSnapshotListener { snap, _ ->
+            reactionCounts = snap?.documents?.mapNotNull { it.getString("emoji") }?.groupingBy { it }?.eachCount() ?: emptyMap()
+        }
+        val reads = if (isMine || admin) base.collection("reads").addSnapshotListener { snap, _ ->
+            readCount = snap?.size() ?: 0
+        } else null
+        if (!isMine && currentUid.isNotBlank()) {
             val receipt = base.collection("reads").document(currentUid)
-            receipt.get().addOnSuccessListener { if (!it.exists()) receipt.set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp())) }
+            receipt.get().addOnSuccessListener {
+                if (!it.exists()) receipt.set(mapOf("uid" to currentUid, "readAt" to FieldValue.serverTimestamp()))
+            }
         }
         onDispose { reactions.remove(); reads?.remove() }
     }
-    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp)) {
-        Column(Modifier.padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { ProfilePhoto(msg.photoData, msg.avatar, 34); Text("  ${msg.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-            if (msg.replyText.isNotBlank()) Text("↪ ${msg.replyName}: ${msg.replyText}", style = MaterialTheme.typography.labelSmall)
-            Text(msg.text)
-            if (msg.createdAt != null) Text(formatMessageTime(msg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (msg.edited) Text("تم التعديل", style = MaterialTheme.typography.labelSmall)
-            if (publicChat) {
-                Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    listOf("👍", "❤️", "😂", "👏", "🙏").forEach { emoji -> TextButton(onClick = {
-                        val ref = db.collection("messages").document(msg.id).collection("reactions").document(currentUid)
-                        ref.get().addOnSuccessListener { existing -> if (existing.getString("emoji") == emoji) ref.delete() else ref.set(mapOf("uid" to currentUid, "emoji" to emoji, "updatedAt" to FieldValue.serverTimestamp())) }
-                    }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("$emoji ${reactionCounts[emoji] ?: 0}") } }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (isMine) 5.dp else 20.dp, bottomStart = if (isMine) 20.dp else 5.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProfilePhoto(msg.photoData, msg.avatar, 42)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(msg.name, style = MaterialTheme.typography.titleSmall,
+                        color = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)
+                    Text(if (isMine) "رسالتك" else "عضو في المجتمع", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if ((msg.uid == currentUid || admin) && readCount > 0) Text("قُرئت بواسطة $readCount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (msg.edited) AssistChip(onClick = {}, label = { Text("معدّلة") }, enabled = false)
             }
-            if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onReply) { Text("رد") }
-                TextButton(onClick = onEdit) { Text("تعديل") }
-                TextButton(onClick = onDelete) { Text("حذف") }
-                if (admin) TextButton(onClick = onPin) { Text("تثبيت") }
+
+            if (msg.replyText.isNotBlank()) {
+                Spacer(Modifier.height(9.dp))
+                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(9.dp)) {
+                        Text("رد على \${msg.replyName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(msg.replyText, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(9.dp))
+            Text(msg.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth())
+            if (msg.createdAt != null) {
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatMessageTime(msg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (isMine && publicChat) {
+                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Default.DoneAll, contentDescription = "حالة القراءة", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+
+            if (publicChat) {
+                HorizontalDivider(Modifier.padding(vertical = 7.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("👍", "❤️", "😂", "👏", "🙏").forEach { emoji ->
+                        val count = reactionCounts[emoji] ?: 0
+                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)) {
+                            TextButton(onClick = {
+                                val ref = db.collection("messages").document(msg.id).collection("reactions").document(currentUid)
+                                ref.get().addOnSuccessListener { existing ->
+                                    if (existing.getString("emoji") == emoji) ref.delete()
+                                    else ref.set(mapOf("uid" to currentUid, "emoji" to emoji, "updatedAt" to FieldValue.serverTimestamp()))
+                                }
+                            }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp)) {
+                                Text("$emoji  $count", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                if ((isMine || admin) && readCount > 0) {
+                    Spacer(Modifier.height(3.dp))
+                    Text("قُرئت بواسطة $readCount", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            if (canManage) {
+                HorizontalDivider(Modifier.padding(top = 7.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onReply) { Icon(Icons.Default.Reply, null, Modifier.size(17.dp)); Spacer(Modifier.width(3.dp)); Text("رد") }
+                    TextButton(onClick = onEdit) { Icon(Icons.Default.Edit, null, Modifier.size(17.dp)); Spacer(Modifier.width(3.dp)); Text("تعديل") }
+                    TextButton(onClick = onDelete) { Icon(Icons.Default.DeleteOutline, null, Modifier.size(17.dp)); Spacer(Modifier.width(3.dp)); Text("حذف") }
+                    if (admin && publicChat) TextButton(onClick = onPin) { Icon(Icons.Default.PushPin, null, Modifier.size(17.dp)); Spacer(Modifier.width(3.dp)); Text("تثبيت") }
+                }
             }
         }
     }
