@@ -343,6 +343,7 @@ private fun MaarefaApp() {
                     TextButton(onClick = { auth.signOut(); locked = false; securityPrefs.edit().putBoolean("needs_unlock", false).apply() }) { Text("تسجيل الخروج") }
                 }
             } else if (user == null) {
+                // Premium Arabic RTL sign-in experience; existing Firebase authentication remains unchanged.
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
