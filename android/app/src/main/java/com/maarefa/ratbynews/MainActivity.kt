@@ -40,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,9 @@ import com.google.firebase.firestore.Query
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val ADMIN_UID = "DSWeq5pJSJRfmVd8c8waFKjuIif2"
 private const val MEMBER_DOMAIN = "@members.maarefa-chat.com"
@@ -349,11 +353,7 @@ private fun MaarefaApp() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(88.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.AccountBalance, contentDescription = "شعار معرفة راتبي", tint = Color.White, modifier = Modifier.size(48.dp))
-                        }
-                    }
+                    BrandLogo(88.dp)
                     Spacer(Modifier.height(14.dp))
                     Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text("مرحباً بك مجدداً", style = MaterialTheme.typography.titleLarge)
@@ -417,7 +417,16 @@ private fun MaarefaApp() {
             } else {
                 Column(Modifier.fillMaxSize()) {
                     TopAppBar(
-                        title = { Column { Text("معرفة راتبي + الأخبار"); Text(if (isAdmin) "لوحة المدير الرئيسي" else "مرحباً ${profileName.ifBlank { "بك" }}", style = MaterialTheme.typography.labelSmall) } },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BrandLogo(38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text("معرفة راتبي + الأخبار")
+                                    Text(if (isAdmin) "لوحة المدير الرئيسي" else "مرحباً ${profileName.ifBlank { "بك" }}", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        },
                         actions = { IconButton(onClick = { dark = !dark; uiPrefs.edit().putBoolean("dark_mode", dark).apply() }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
                     )
                     NavigationBar {
@@ -740,6 +749,32 @@ private fun clearPublicChat(db: FirebaseFirestore, onDone: () -> Unit, onError: 
 }
 
 private fun formatMessageTime(date: Date): String = SimpleDateFormat("yyyy/MM/dd  hh:mm a", Locale.getDefault()).format(date)
+
+@Composable
+private fun BrandLogo(size: Dp) {
+    val logo by produceState<Bitmap?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = URL("https://maarefa-ratby-news-7e9a9.web.app/logo.webp").openConnection().apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
+                connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(size)) {
+        if (logo != null) {
+            Image(bitmap = logo!!.asImageBitmap(), contentDescription = "شعار موقع معرفة راتبي + الأخبار",
+                modifier = Modifier.fillMaxSize().padding(3.dp))
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AccountBalance, contentDescription = "شعار معرفة راتبي + الأخبار",
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * 0.56f))
+            }
+        }
+    }
+}
 
 @Composable
 private fun Field(value: String, change: (String) -> Unit, label: String, type: KeyboardType = KeyboardType.Text) {
