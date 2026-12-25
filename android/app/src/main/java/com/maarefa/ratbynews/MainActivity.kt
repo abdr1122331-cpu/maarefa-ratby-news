@@ -870,7 +870,7 @@ Spacer(Modifier.height(20.dp))
     }
     }
 
-    if (showAbout) AlertDialog(onDismissRequest = { showAbout = false }, title = { Text("عن التطبيق") }, text = { Text("معرفة راتبي + الأخبار\\nالإصدار 1.10.0\\nتطبيق للتواصل ومتابعة أخبار المجتمع.\\nالموقع: maarefa-ratby-news-7e9a9.web.app") }, confirmButton = { TextButton(onClick = { showAbout = false }) { Text("حسناً") } })
+    if (showAbout) AlertDialog(onDismissRequest = { showAbout = false }, title = { Text("عن التطبيق") }, text = { Text("معرفة راتبي + الأخبار\\nالإصدار 1.10.1\\nتطبيق للتواصل ومتابعة أخبار المجتمع.\\nالموقع: maarefa-ratby-news-7e9a9.web.app") }, confirmButton = { TextButton(onClick = { showAbout = false }) { Text("حسناً") } })
     if (showNotifications) AlertDialog(onDismissRequest = { showNotifications = false }, title = { Text("الإشعارات") }, text = { Text("ستظهر هنا تنبيهات التطبيق. إشعارات الرسائل الحالية تعمل عند اتصال التطبيق بقاعدة البيانات؛ إشعارات الدفع عند إغلاق التطبيق تحتاج إعداد خدمة منفصلة.") }, confirmButton = { TextButton(onClick = { showNotifications = false }) { Text("إغلاق") } })
     if (updateStatus.isNotBlank() && updateStatus != "لم يتم فحص التحديثات بعد") AlertDialog(onDismissRequest = { updateStatus = "لم يتم فحص التحديثات بعد" }, title = { Text("تحديث التطبيق") }, text = { Text(updateStatus) }, confirmButton = { TextButton(onClick = { updateStatus = "لم يتم فحص التحديثات بعد" }) { Text("حسناً") } })
 
