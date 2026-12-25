@@ -242,8 +242,9 @@ private fun MaarefaApp() {
     }
 
     DisposableEffect(selectedPrivateId, user?.uid) {
-        if (selectedPrivateId.isBlank() || user == null) return@DisposableEffect onDispose { }
-        val currentUid = user.uid
+        if (selectedPrivateId.isBlank()) return@DisposableEffect onDispose { }
+        val activeUser = user ?: return@DisposableEffect onDispose { }
+        val currentUid = activeUser.uid
         var firstPrivateSnapshot = true
         val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
             .orderBy("createdAt", Query.Direction.ASCENDING).limit(200)
