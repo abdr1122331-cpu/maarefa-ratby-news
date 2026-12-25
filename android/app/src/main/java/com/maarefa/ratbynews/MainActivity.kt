@@ -448,30 +448,30 @@ private fun MaarefaApp() {
                                     updateStatus = "جارٍ البحث عن تحديث..."
                                     try {
                                         val release = withContext(Dispatchers.IO) { fetchLatestAppRelease() }
-                                        val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                                        val currentCode = if (Build.VERSION.SDK_INT >= 28) context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode else context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
                                         if (release.first <= currentCode) updateStatus = "تطبيقك محدّث بالفعل."
                                         else if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                                             updateStatus = "اسمح بتثبيت التطبيقات من هذا المصدر، ثم ارجع واضغط تحديث التطبيق مرة أخرى."
-                                            startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                                         } else {
                                             val request = DownloadManager.Request(Uri.parse(release.second))
                                                 .setTitle("تحديث معرفة راتبي + الأخبار")
                                                 .setDescription("جارٍ تنزيل الإصدار الجديد")
                                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                                                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "maarefa-ratby-news-update.apk")
-                                            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                                             val downloadId = manager.enqueue(request)
                                             updateStatus = "بدأ تنزيل التحديث. سيظهر إشعار عند اكتماله."
                                             val receiver = object : BroadcastReceiver() {
                                                 override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
                                                     if (intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-                                                    try { unregisterReceiver(this) } catch (_: Exception) {}
+                                                    try { context.unregisterReceiver(this) } catch (_: Exception) {}
                                                     val apkUri = android.content.ContentUris.withAppendedId(Uri.parse("content://downloads/my_downloads"), downloadId)
                                                     val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                                                         setDataAndType(apkUri, "application/vnd.android.package-archive")
                                                         addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                     }
-                                                    startActivity(installIntent)
+                                                    context.startActivity(installIntent)
                                                 }
                                             }
                                             androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
