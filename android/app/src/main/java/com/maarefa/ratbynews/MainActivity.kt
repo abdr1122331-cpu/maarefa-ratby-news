@@ -11,6 +11,9 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -51,7 +54,32 @@ private const val ADMIN_UID = "DSWeq5pJSJRfmVd8c8waFKjuIif2"
 private const val MEMBER_DOMAIN = "@members.maarefa-chat.com"
 private val avatars = listOf("🙂","😀","😎","🌟","👑","🦋","🌹","⚡","🎓","💬")
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    fun authenticateWithBiometric(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        val manager = BiometricManager.from(this)
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onError("جهازك لا يحتوي على بصمة أو قفل شاشة متوافق.")
+            return
+        }
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { onSuccess() }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { onError(errString.toString()) }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("قفل معرفة راتبي + الأخبار")
+            .setSubtitle("أكد هويتك لفتح التطبيق")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    override fun onStop() {
+        getSharedPreferences("maarefa_security", Context.MODE_PRIVATE).edit()
+            .putBoolean("needs_unlock", getSharedPreferences("maarefa_security", Context.MODE_PRIVATE).getBoolean("biometric_lock", false))
+            .apply()
+        super.onStop()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseApp.initializeApp(this)
@@ -119,6 +147,9 @@ private fun MaarefaApp() {
     val auth = remember { FirebaseAuth.getInstance() }
     val db = remember { FirebaseFirestore.getInstance() }
     var user by remember { mutableStateOf(auth.currentUser) }
+    val securityPrefs = remember { context.getSharedPreferences("maarefa_security", Context.MODE_PRIVATE) }
+    var biometricEnabled by remember { mutableStateOf(securityPrefs.getBoolean("biometric_lock", false)) }
+    var locked by remember { mutableStateOf(user != null && securityPrefs.getBoolean("needs_unlock", false) && securityPrefs.getBoolean("biometric_lock", false)) }
     var adminMode by remember { mutableStateOf(false) }
     var registerMode by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -276,7 +307,23 @@ private fun MaarefaApp() {
     val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); else -> Color(0xFF167A4A) }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35))) {
         Surface(Modifier.fillMaxSize()) {
-            if (user == null) {
+            if (locked && user != null) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Lock, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(16.dp))
+                    Text("التطبيق مقفل", style = MaterialTheme.typography.headlineSmall)
+                    Text("استخدم البصمة أو قفل شاشة الهاتف للمتابعة.")
+                    Spacer(Modifier.height(18.dp))
+                    Button(onClick = {
+                        (context as? MainActivity)?.authenticateWithBiometric(
+                            onSuccess = { securityPrefs.edit().putBoolean("needs_unlock", false).apply(); locked = false },
+                            onError = { status = it }
+                        )
+                    }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Fingerprint, null); Text("فتح بالبصمة") }
+                    if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { auth.signOut(); locked = false; securityPrefs.edit().putBoolean("needs_unlock", false).apply() }) { Text("تسجيل الخروج") }
+                }
+            } else if (user == null) {
                 Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineSmall)
                     Text("منصة التواصل الخاصة بالقناة")
@@ -456,7 +503,7 @@ private fun MaarefaApp() {
                             }
                         }
                         "profile" -> {
-                            Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("الملف الشخصي", style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(12.dp))
                                 ProfilePhoto(profilePhoto, profileAvatar, 112)
@@ -502,6 +549,41 @@ private fun MaarefaApp() {
                                      }, modifier = Modifier.fillMaxWidth()) { Text("حفظ التغييرات") }
                                  }
 Spacer(Modifier.height(20.dp))
+                                Divider(Modifier.padding(vertical = 12.dp))
+                                Text("الحماية والخصوصية", style = MaterialTheme.typography.titleMedium)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("قفل التطبيق بالبصمة")
+                                        Text("يتطلب بصمة أو قفل شاشة مدعوماً من الهاتف.", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Switch(checked = biometricEnabled, onCheckedChange = { enabled ->
+                                        if (!enabled) {
+                                            biometricEnabled = false
+                                            securityPrefs.edit().putBoolean("biometric_lock", false).putBoolean("needs_unlock", false).apply()
+                                        } else {
+                                            (context as? MainActivity)?.authenticateWithBiometric(
+                                                onSuccess = {
+                                                    biometricEnabled = true
+                                                    securityPrefs.edit().putBoolean("biometric_lock", true).putBoolean("needs_unlock", false).apply()
+                                                    status = "تم تفعيل قفل التطبيق."
+                                                },
+                                                onError = { status = it }
+                                            )
+                                        }
+                                    })
+                                }
+                                Text("إدارة الجلسة الحالية", style = MaterialTheme.typography.titleMedium)
+                                Text("الجهاز: ${Build.MANUFACTURER} ${Build.MODEL}", style = MaterialTheme.typography.bodySmall)
+                                Text("النظام: Android ${Build.VERSION.RELEASE}", style = MaterialTheme.typography.bodySmall)
+                                Text("الحساب: ${user?.email ?: "حساب عضو"}", style = MaterialTheme.typography.bodySmall)
+                                Text("الجلسة المسجلة على هذا الجهاز فقط. لا تعرض هذه الصفحة جلسات الأجهزة الأخرى.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(onClick = {
+                                    auth.signOut()
+                                    selectedPrivateId = ""
+                                    tab = "chat"
+                                    locked = false
+                                    securityPrefs.edit().putBoolean("needs_unlock", false).apply()
+                                }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Logout, null); Text("تسجيل الخروج من هذا الجهاز") }
                                 Text("لون التطبيق", style = MaterialTheme.typography.titleMedium)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                     listOf("green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) -> FilterChip(themeChoice == key, { themeChoice = key; context.getSharedPreferences("maarefa_ui", android.content.Context.MODE_PRIVATE).edit().putString("theme", key).apply() }, label = { Text(label) }) }
