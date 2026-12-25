@@ -1065,7 +1065,7 @@ private fun MessageCard(
                 Spacer(Modifier.height(9.dp))
                 Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f), shape = RoundedCornerShape(10.dp)) {
                     Column(Modifier.fillMaxWidth().padding(9.dp)) {
-                        Text("رد على \${msg.replyName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("رد على ${msg.replyName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(msg.replyText, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                     }
                 }
