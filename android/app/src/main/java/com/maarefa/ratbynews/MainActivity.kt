@@ -804,7 +804,7 @@ Spacer(Modifier.height(20.dp))
 }
 
 private suspend fun fetchLatestAppRelease(): Pair<Long, String> = withContext(Dispatchers.IO) {
-    val url = URL("https://api.github.com/repos/abdr1122331-cpu/maarefa-ratby-news/releases/latest")
+    val url = URL("https://api.github.com/repos/abdr1122331-cpu/maarefa-ratby-news/releases?per_page=30")
     val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
         connectTimeout = 10000
         readTimeout = 15000
@@ -812,16 +812,35 @@ private suspend fun fetchLatestAppRelease(): Pair<Long, String> = withContext(Di
         setRequestProperty("User-Agent", "MaarefaRatbyNews-Android")
     }
     try {
-        val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        val assets = release.getJSONArray("assets")
-        var apkUrl = ""
-        for (i in 0 until assets.length()) {
-            val asset = assets.getJSONObject(i)
-            if (asset.optString("name").endsWith(".apk")) { apkUrl = asset.optString("browser_download_url"); break }
+        val releases = org.json.JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+        var bestCode = 0L
+        var bestApk = ""
+        for (i in 0 until releases.length()) {
+            val release = releases.getJSONObject(i)
+            if (release.optBoolean("draft", false)) continue
+            val versionCode = release.optString("body").lineSequence()
+                .firstOrNull { it.trim().startsWith("versionCode=") }
+                ?.substringAfter("=")?.trim()?.toLongOrNull() ?: 0L
+            if (versionCode <= bestCode) continue
+            val assets = release.optJSONArray("assets") ?: continue
+            var apkUrl = ""
+            for (j in 0 until assets.length()) {
+                val asset = assets.getJSONObject(j)
+                if (asset.optString("name").endsWith(".apk") &&
+                    asset.optString("state") == "uploaded") {
+                    apkUrl = asset.optString("browser_download_url")
+                    break
+                }
+            }
+            if (apkUrl.isNotBlank()) {
+                bestCode = versionCode
+                bestApk = apkUrl
+            }
         }
-        val versionCode = release.optString("body").lineSequence().firstOrNull { it.startsWith("versionCode=") }?.substringAfter("=")?.trim()?.toLongOrNull() ?: 0L
-        if (apkUrl.isBlank() || versionCode <= 0L) throw IllegalStateException("لم يتم العثور على إصدار APK صالح.")
-        versionCode to apkUrl
+        if (bestApk.isBlank() || bestCode <= 0L) {
+            throw IllegalStateException("لم يتم العثور على إصدار APK صالح.")
+        }
+        bestCode to bestApk
     } finally { connection.disconnect() }
 }
 
