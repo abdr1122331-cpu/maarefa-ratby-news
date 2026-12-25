@@ -614,7 +614,7 @@ private fun MaarefaApp() {
                                 }
                                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث في الرسائل") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
                                 if (typingUsers.isNotEmpty()) Text("${typingUsers.joinToString("، ")} يكتب الآن...", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
-                                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     val shown = messages.filter { msg -> (search.isBlank() || msg.text.contains(search, true) || msg.name.contains(search, true)) && (chatFilter == "all" || (chatFilter == "pinned" && pinned?.get("id") == msg.id) || (chatFilter == "mine" && msg.uid == user?.uid)) }
                                     items(shown, key = { it.id }) { msg ->
                                         MessageCard(msg, isAdmin || msg.uid == user?.uid, isAdmin, onReply = { replying = msg }, onEdit = { editing = msg; editText = msg.text }, db = db, currentUid = user?.uid ?: "", publicChat = true,
@@ -635,7 +635,7 @@ private fun MaarefaApp() {
                                         val typingRef = db.collection("settings").document("chat").collection("typing").document(user!!.uid)
                                         if (value.isNotBlank() && wasBlank) typingRef.set(mapOf("uid" to user!!.uid, "name" to if (isAdmin) "المدير" else profileName, "typing" to true, "updatedAt" to FieldValue.serverTimestamp()))
                                         if (value.isBlank()) typingRef.delete()
-                                    }, Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = (isAdmin || (chatOpen && !suspended)), maxLines = 4)
+                                    }, Modifier.weight(1f), placeholder = { Text("اكتب رسالتك") }, enabled = (isAdmin || (chatOpen && !suspended)), maxLines = 4, shape = RoundedCornerShape(26.dp))
                                     IconButton(enabled = draft.isNotBlank() && (isAdmin || (chatOpen && !suspended)), onClick = {
                                         val msgText = draft.trim()
                                         val uid = user!!.uid
@@ -1041,12 +1041,12 @@ private fun MessageCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (isMine) 5.dp else 20.dp, bottomStart = if (isMine) 20.dp else 5.dp),
+        modifier = Modifier.fillMaxWidth(0.92f).align(if (isMine) Alignment.End else Alignment.Start).padding(vertical = 4.dp),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (isMine) 6.dp else 20.dp, bottomStart = if (isMine) 20.dp else 6.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
