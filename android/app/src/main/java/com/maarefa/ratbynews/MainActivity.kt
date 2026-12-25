@@ -433,13 +433,32 @@ private fun MaarefaApp() {
                     drawerState = drawerState,
                     drawerContent = {
                         ModalDrawerSheet {
-                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                                ProfilePhoto(profilePhoto, profileAvatar, 76)
-                                Spacer(Modifier.height(10.dp))
-                                Text(if (isAdmin) "المدير الرئيسي" else profileName.ifBlank { "عضو" }, style = MaterialTheme.typography.titleMedium)
-                                Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Card(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                shape = RoundedCornerShape(26.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ProfilePhoto(profilePhoto, profileAvatar, 88)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        if (isAdmin) "المدير الرئيسي" else profileName.ifBlank { "عضو" },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        if (isAdmin) "إدارة مجتمع معرفة راتبي + الأخبار" else "مرحباً بك في مجتمعنا",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
                             }
-                            HorizontalDivider()
+                            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
                             NavigationDrawerItem(label = { Text("الإشعارات") }, selected = false, icon = { Icon(Icons.Default.Notifications, null) }, onClick = { showNotifications = true; uiScope.launch { drawerState.close() } })
                             NavigationDrawerItem(label = { Text("عن التطبيق") }, selected = false, icon = { Icon(Icons.Default.Info, null) }, onClick = { showAbout = true; uiScope.launch { drawerState.close() } })
                             NavigationDrawerItem(label = { Text("تحديث التطبيق") }, selected = false, icon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = {
@@ -499,12 +518,46 @@ private fun MaarefaApp() {
                         },
                         actions = { IconButton(onClick = { dark = !dark; uiPrefs.edit().putBoolean("dark_mode", dark).apply() }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
                     )
-                    NavigationBar {
-                        NavigationBarItem(tab == "chat", { tab = "chat" }, icon = { Icon(Icons.Default.Chat, null) }, label = { Text("الدردشة") })
-                        if (isAdmin) NavigationBarItem(tab == "members", { tab = "members" }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("الأعضاء") })
-                        NavigationBarItem(tab == "private", { tab = "private"; if (!isAdmin) openPrivate(db, user!!.uid, profileName, { selectedPrivateId = it; selectedPrivateName = "مدير القناة" }, { status = it }) }, icon = { Icon(Icons.Default.Markunread, null) }, label = { Text("الخاص") })
-                        NavigationBarItem(tab == "profile", { tab = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("ملفي") })
-                        NavigationBarItem(tab == "settings", { tab = "settings" }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("الإعدادات") })
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 6.dp
+                    ) {
+                        NavigationBarItem(
+                            selected = tab == "chat",
+                            onClick = { tab = "chat" },
+                            icon = { Icon(Icons.Default.Chat, contentDescription = "الدردشة") },
+                            label = { Text("الدردشة") },
+                            alwaysShowLabel = true
+                        )
+                        if (isAdmin) NavigationBarItem(
+                            selected = tab == "members",
+                            onClick = { tab = "members" },
+                            icon = { Icon(Icons.Default.Groups, contentDescription = "الأعضاء") },
+                            label = { Text("الأعضاء") },
+                            alwaysShowLabel = true
+                        )
+                        NavigationBarItem(
+                            selected = tab == "private",
+                            onClick = { tab = "private"; if (!isAdmin) openPrivate(db, user!!.uid, profileName, { selectedPrivateId = it; selectedPrivateName = "مدير القناة" }, { status = it }) },
+                            icon = { Icon(Icons.Default.Markunread, contentDescription = "الخاص") },
+                            label = { Text("الخاص") },
+                            alwaysShowLabel = true
+                        )
+                        NavigationBarItem(
+                            selected = tab == "profile",
+                            onClick = { tab = "profile" },
+                            icon = { Icon(Icons.Default.Person, contentDescription = "ملفي") },
+                            label = { Text("ملفي") },
+                            alwaysShowLabel = true
+                        )
+                        NavigationBarItem(
+                            selected = tab == "settings",
+                            onClick = { tab = "settings" },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = "الإعدادات") },
+                            label = { Text("الإعدادات") },
+                            alwaysShowLabel = true
+                        )
                     }
                     if (status.isNotBlank()) Text(status, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     when (tab) {
