@@ -2,12 +2,16 @@ package com.maarefa.ratbynews
 
 import android.os.Bundle
 import android.Manifest
+import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -36,6 +40,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -57,7 +63,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.net.URL
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val ADMIN_UID = "DSWeq5pJSJRfmVd8c8waFKjuIif2"
@@ -209,6 +217,12 @@ private fun MaarefaApp() {
     var chatFilter by remember { mutableStateOf("all") }
     var typingUsers by remember { mutableStateOf(emptyList<String>()) }
     var showClearChatConfirm by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val uiScope = rememberCoroutineScope()
+    var showAbout by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf("لم يتم فحص التحديثات بعد") }
+
     var search by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<ChatMessage?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -415,8 +429,64 @@ private fun MaarefaApp() {
                     Spacer(Modifier.height(10.dp))
                 }
             } else {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet {
+                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                                ProfilePhoto(profilePhoto, profileAvatar, 76)
+                                Spacer(Modifier.height(10.dp))
+                                Text(if (isAdmin) "المدير الرئيسي" else profileName.ifBlank { "عضو" }, style = MaterialTheme.typography.titleMedium)
+                                Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            HorizontalDivider()
+                            NavigationDrawerItem(label = { Text("الإشعارات") }, selected = false, icon = { Icon(Icons.Default.Notifications, null) }, onClick = { showNotifications = true; uiScope.launch { drawerState.close() } })
+                            NavigationDrawerItem(label = { Text("عن التطبيق") }, selected = false, icon = { Icon(Icons.Default.Info, null) }, onClick = { showAbout = true; uiScope.launch { drawerState.close() } })
+                            NavigationDrawerItem(label = { Text("تحديث التطبيق") }, selected = false, icon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = {
+                                uiScope.launch {
+                                    drawerState.close()
+                                    updateStatus = "جارٍ البحث عن تحديث..."
+                                    try {
+                                        val release = withContext(Dispatchers.IO) { fetchLatestAppRelease() }
+                                        val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                                        if (release.first <= currentCode) updateStatus = "تطبيقك محدّث بالفعل."
+                                        else if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                                            updateStatus = "اسمح بتثبيت التطبيقات من هذا المصدر، ثم ارجع واضغط تحديث التطبيق مرة أخرى."
+                                            startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                        } else {
+                                            val request = DownloadManager.Request(Uri.parse(release.second))
+                                                .setTitle("تحديث معرفة راتبي + الأخبار")
+                                                .setDescription("جارٍ تنزيل الإصدار الجديد")
+                                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "maarefa-ratby-news-update.apk")
+                                            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                            val downloadId = manager.enqueue(request)
+                                            updateStatus = "بدأ تنزيل التحديث. سيظهر إشعار عند اكتماله."
+                                            val receiver = object : BroadcastReceiver() {
+                                                override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                                                    if (intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
+                                                    try { unregisterReceiver(this) } catch (_: Exception) {}
+                                                    val apkUri = android.content.ContentUris.withAppendedId(Uri.parse("content://downloads/my_downloads"), downloadId)
+                                                    val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    startActivity(installIntent)
+                                                }
+                                            }
+                                            androidx.core.content.ContextCompat.registerReceiver(context, receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+                                        }
+                                    } catch (e: Exception) { updateStatus = "تعذر فحص التحديث: ${e.localizedMessage ?: "تحقق من الإنترنت"}" }
+                                }
+                            })
+                            NavigationDrawerItem(label = { Text("الإعدادات") }, selected = tab == "settings", icon = { Icon(Icons.Default.Settings, null) }, onClick = { tab = "settings"; uiScope.launch { drawerState.close() } })
+                            NavigationDrawerItem(label = { Text("تسجيل الخروج") }, selected = false, icon = { Icon(Icons.Default.Logout, null) }, onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = ""; uiScope.launch { drawerState.close() } })
+                        }
+                    }
+                ) {
                 Column(Modifier.fillMaxSize()) {
                     TopAppBar(
+                        navigationIcon = { IconButton(onClick = { uiScope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, contentDescription = "القائمة") } },
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 BrandLogo(38.dp)
@@ -706,10 +776,15 @@ Spacer(Modifier.height(20.dp))
                         }
                     }
                 }
+                }
             }
         }
     }
     }
+
+    if (showAbout) AlertDialog(onDismissRequest = { showAbout = false }, title = { Text("عن التطبيق") }, text = { Text("معرفة راتبي + الأخبار\\nالإصدار 1.10.0\\nتطبيق للتواصل ومتابعة أخبار المجتمع.\\nالموقع: maarefa-ratby-news-7e9a9.web.app") }, confirmButton = { TextButton(onClick = { showAbout = false }) { Text("حسناً") } })
+    if (showNotifications) AlertDialog(onDismissRequest = { showNotifications = false }, title = { Text("الإشعارات") }, text = { Text("ستظهر هنا تنبيهات التطبيق. إشعارات الرسائل الحالية تعمل عند اتصال التطبيق بقاعدة البيانات؛ إشعارات الدفع عند إغلاق التطبيق تحتاج إعداد خدمة منفصلة.") }, confirmButton = { TextButton(onClick = { showNotifications = false }) { Text("إغلاق") } })
+    if (updateStatus.isNotBlank() && updateStatus != "لم يتم فحص التحديثات بعد") AlertDialog(onDismissRequest = { updateStatus = "لم يتم فحص التحديثات بعد" }, title = { Text("تحديث التطبيق") }, text = { Text(updateStatus) }, confirmButton = { TextButton(onClick = { updateStatus = "لم يتم فحص التحديثات بعد" }) { Text("حسناً") } })
 
     if (showClearChatConfirm) {
         AlertDialog(onDismissRequest = { showClearChatConfirm = false }, title = { Text("مسح كامل الدردشة؟") }, text = { Text("سيتم حذف جميع رسائل الدردشة العامة نهائياً. لن تُحذف حسابات الأعضاء أو المحادثات الخاصة. لا يمكن التراجع عن هذا الإجراء.") }, confirmButton = { TextButton(onClick = { showClearChatConfirm = false; clearPublicChat(db, { status = "تم مسح رسائل الدردشة العامة بالكامل." }, { status = "تعذر إكمال المسح: " + it }) }) { Text("تأكيد المسح", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton(onClick = { showClearChatConfirm = false }) { Text("إلغاء") } })
@@ -726,6 +801,28 @@ Spacer(Modifier.height(20.dp))
             }) { Text("حفظ") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("إلغاء") } })
     }
+}
+
+private suspend fun fetchLatestAppRelease(): Pair<Long, String> = withContext(Dispatchers.IO) {
+    val url = URL("https://api.github.com/repos/abdr1122331-cpu/maarefa-ratby-news/releases/latest")
+    val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+        connectTimeout = 10000
+        readTimeout = 15000
+        setRequestProperty("Accept", "application/vnd.github+json")
+        setRequestProperty("User-Agent", "MaarefaRatbyNews-Android")
+    }
+    try {
+        val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val assets = release.getJSONArray("assets")
+        var apkUrl = ""
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            if (asset.optString("name").endsWith(".apk")) { apkUrl = asset.optString("browser_download_url"); break }
+        }
+        val versionCode = release.optString("tag_name").removePrefix("android-").toLongOrNull() ?: 0L
+        if (apkUrl.isBlank() || versionCode <= 0L) throw IllegalStateException("لم يتم العثور على إصدار APK صالح.")
+        versionCode to apkUrl
+    } finally { connection.disconnect() }
 }
 
 private fun clearPublicChat(db: FirebaseFirestore, onDone: () -> Unit, onError: (String) -> Unit) {
