@@ -38,6 +38,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -195,8 +198,10 @@ private fun MaarefaApp() {
             }
         }
     }
-    var dark by remember { mutableStateOf(false) }
-    var themeChoice by remember { mutableStateOf(context.getSharedPreferences("maarefa_ui", android.content.Context.MODE_PRIVATE).getString("theme", "green") ?: "green") }
+    val uiPrefs = remember { context.getSharedPreferences("maarefa_ui", Context.MODE_PRIVATE) }
+    var dark by remember { mutableStateOf(uiPrefs.getBoolean("dark_mode", false)) }
+    var dataSaver by remember { mutableStateOf(uiPrefs.getBoolean("data_saver", false)) }
+    var themeChoice by remember { mutableStateOf(uiPrefs.getString("theme", "green") ?: "green") }
     var chatFilter by remember { mutableStateOf("all") }
     var typingUsers by remember { mutableStateOf(emptyList<String>()) }
     var showClearChatConfirm by remember { mutableStateOf(false) }
@@ -213,7 +218,7 @@ private fun MaarefaApp() {
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    DisposableEffect(user?.uid) {
+    DisposableEffect(user?.uid, dataSaver) {
         val uid = user?.uid ?: return@DisposableEffect onDispose { }
         val settings = db.document("settings/chat").addSnapshotListener { snap, err ->
             if (err != null) status = "تعذر تحديث إعدادات الدردشة: ${err.localizedMessage}"
@@ -239,7 +244,7 @@ private fun MaarefaApp() {
             }
         }
         var firstPublicSnapshot = true
-        val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+        val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(if (dataSaver) 50 else 100)
             .addSnapshotListener { snap, err ->
                 if (err != null) status = "تعذر تحميل الرسائل: ${err.localizedMessage}"
                 else if (snap != null) {
@@ -284,13 +289,13 @@ private fun MaarefaApp() {
         onDispose { typingListener.remove(); db.collection("settings").document("chat").collection("typing").document(uid).delete() }
     }
 
-    DisposableEffect(selectedPrivateId, user?.uid) {
+    DisposableEffect(selectedPrivateId, user?.uid, dataSaver) {
         if (selectedPrivateId.isBlank()) return@DisposableEffect onDispose { }
         val activeUser = user ?: return@DisposableEffect onDispose { }
         val currentUid = activeUser.uid
         var firstPrivateSnapshot = true
         val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
-            .orderBy("createdAt", Query.Direction.ASCENDING).limit(200)
+            .orderBy("createdAt", Query.Direction.ASCENDING).limit(if (dataSaver) 100 else 200)
             .addSnapshotListener { snap, err ->
                 if (err != null) status = "تعذر تحميل الرسائل الخاصة: ${err.localizedMessage}"
                 else if (snap != null) {
@@ -317,6 +322,7 @@ private fun MaarefaApp() {
     }
 
     val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); else -> Color(0xFF167A4A) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35))) {
         Surface(Modifier.fillMaxSize()) {
             if (locked && user != null) {
@@ -374,13 +380,14 @@ private fun MaarefaApp() {
                 Column(Modifier.fillMaxSize()) {
                     TopAppBar(
                         title = { Column { Text("معرفة راتبي + الأخبار"); Text(if (isAdmin) "لوحة المدير الرئيسي" else "مرحباً ${profileName.ifBlank { "بك" }}", style = MaterialTheme.typography.labelSmall) } },
-                        actions = { IconButton(onClick = { dark = !dark }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
+                        actions = { IconButton(onClick = { dark = !dark; uiPrefs.edit().putBoolean("dark_mode", dark).apply() }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
                     )
                     NavigationBar {
                         NavigationBarItem(tab == "chat", { tab = "chat" }, icon = { Icon(Icons.Default.Chat, null) }, label = { Text("الدردشة") })
                         if (isAdmin) NavigationBarItem(tab == "members", { tab = "members" }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("الأعضاء") })
                         NavigationBarItem(tab == "private", { tab = "private"; if (!isAdmin) openPrivate(db, user!!.uid, profileName, { selectedPrivateId = it; selectedPrivateName = "مدير القناة" }, { status = it }) }, icon = { Icon(Icons.Default.Markunread, null) }, label = { Text("الخاص") })
                         NavigationBarItem(tab == "profile", { tab = "profile" }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("ملفي") })
+                        NavigationBarItem(tab == "settings", { tab = "settings" }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("الإعدادات") })
                     }
                     if (status.isNotBlank()) Text(status, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     when (tab) {
@@ -514,6 +521,57 @@ private fun MaarefaApp() {
                                 }
                             }
                         }
+                        "settings" -> {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                                Text("إعدادات التطبيق", style = MaterialTheme.typography.headlineSmall)
+                                Text("تحكم في المظهر واستهلاك البيانات.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(18.dp))
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("المظهر", style = MaterialTheme.typography.titleMedium)
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("الوضع الليلي")
+                                                Text("حفظ اختيارك على هذا الجهاز.", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Switch(checked = dark, onCheckedChange = { dark = it; uiPrefs.edit().putBoolean("dark_mode", it).apply() })
+                                        }
+                                        Divider(Modifier.padding(vertical = 10.dp))
+                                        Text("ألوان التطبيق", style = MaterialTheme.typography.titleSmall)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf("green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) ->
+                                                FilterChip(selected = themeChoice == key, onClick = { themeChoice = key; uiPrefs.edit().putString("theme", key).apply() }, label = { Text(label) })
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("البيانات والأداء", style = MaterialTheme.typography.titleMedium)
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("توفير استهلاك الإنترنت")
+                                                Text("تحميل عدد أقل من الرسائل في كل مرة لتقليل البيانات.", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Switch(checked = dataSaver, onCheckedChange = { dataSaver = it; uiPrefs.edit().putBoolean("data_saver", it).apply() })
+                                        }
+                                        Text("تستخدم المحادثات تخزين Firestore المحلي المتاح على الجهاز لتسريع إعادة فتح البيانات التي سبق تحميلها.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("اللغة والاتجاه", style = MaterialTheme.typography.titleMedium)
+                                        Text("واجهة التطبيق مضبوطة للغة العربية واتجاه الكتابة من اليمين إلى اليسار.", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedButton(onClick = { dark = false; themeChoice = "green"; dataSaver = false; uiPrefs.edit().putBoolean("dark_mode", false).putString("theme", "green").putBoolean("data_saver", false).apply() }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.RestartAlt, null); Text("إعادة ضبط إعدادات المظهر")
+                                }
+                            }
+                        }
                         "profile" -> {
                             Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("الملف الشخصي", style = MaterialTheme.typography.titleLarge)
@@ -596,17 +654,14 @@ Spacer(Modifier.height(20.dp))
                                     locked = false
                                     securityPrefs.edit().putBoolean("needs_unlock", false).apply()
                                 }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Logout, null); Text("تسجيل الخروج من هذا الجهاز") }
-                                Text("لون التطبيق", style = MaterialTheme.typography.titleMedium)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    listOf("green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) -> FilterChip(themeChoice == key, { themeChoice = key; context.getSharedPreferences("maarefa_ui", android.content.Context.MODE_PRIVATE).edit().putString("theme", key).apply() }, label = { Text(label) }) }
-                                }
-                                OutlinedButton(onClick = { dark = !dark }, modifier = Modifier.fillMaxWidth()) { Text(if (dark) "التبديل إلى الوضع النهاري" else "التبديل إلى الوضع الليلي") }
+                                Text("يمكنك تغيير المظهر والألوان من صفحة الإعدادات.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
             }
         }
+    }
     }
 
     if (showClearChatConfirm) {
