@@ -1,6 +1,16 @@
 package com.maarefa.ratbynews
 
 import android.os.Bundle
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -45,8 +55,54 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FirebaseApp.initializeApp(this)
+        createMessageNotificationChannel()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
+        }
         setContent { MaarefaApp() }
     }
+}
+
+
+private const val MESSAGE_NOTIFICATION_CHANNEL = "maarefa_messages"
+
+private fun createMessageNotificationChannel() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+            MESSAGE_NOTIFICATION_CHANNEL,
+            "إشعارات الرسائل",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "تنبيهات الرسائل العامة والخاصة في معرفة راتبي + الأخبار" }
+        val manager = FirebaseApp.getInstance().applicationContext
+            .getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(channel)
+    }
+}
+
+private fun showIncomingMessageNotification(context: Context, id: Int, title: String, body: String) {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) return
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    val pendingIntent = intent?.let {
+        PendingIntent.getActivity(
+            context, id, it,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+    val notification = NotificationCompat.Builder(context, MESSAGE_NOTIFICATION_CHANNEL)
+        .setSmallIcon(android.R.drawable.ic_dialog_email)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setAutoCancel(true)
+        .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
+        .build()
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.notify(id, notification)
 }
 
 private data class ChatMessage(
@@ -139,14 +195,29 @@ private fun MaarefaApp() {
                 profilePhoto = snap?.getString("photoData") ?: ""
             }
         }
+        var firstPublicSnapshot = true
         val publicMessages = db.collection("messages").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
             .addSnapshotListener { snap, err ->
                 if (err != null) status = "تعذر تحميل الرسائل: ${err.localizedMessage}"
-                else messages = snap?.documents?.reversed()?.map { d ->
-                    ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
-                        d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
-                } ?: emptyList()
+                else if (snap != null) {
+                    if (firstPublicSnapshot) firstPublicSnapshot = false
+                    else snap.documentChanges.filter { it.type == com.google.firebase.firestore.DocumentChange.Type.ADDED }
+                        .forEach { change ->
+                            val incoming = change.document
+                            if (incoming.getString("uid") != uid) {
+                                showIncomingMessageNotification(
+                                    context, incoming.id.hashCode(),
+                                    incoming.getString("name") ?: "عضو",
+                                    incoming.getString("text") ?: "وصلتك رسالة جديدة"
+                                )
+                            }
+                        }
+                    messages = snap.documents.reversed().map { d ->
+                        ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
+                            d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
+                            d.contains("editedAt"), d.getString("replyToName") ?: "", d.getString("replyToText") ?: "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
+                    }
+                }
             }
         val memberListener = if (uid == ADMIN_UID) db.collection("members").addSnapshotListener { snap, err ->
             if (err != null) status = "تعذر تحميل الأعضاء: ${err.localizedMessage}"
@@ -172,15 +243,30 @@ private fun MaarefaApp() {
 
     DisposableEffect(selectedPrivateId, user?.uid) {
         if (selectedPrivateId.isBlank() || user == null) return@DisposableEffect onDispose { }
+        var firstPrivateSnapshot = true
         val listener = db.collection("privateChats").document(selectedPrivateId).collection("messages")
             .orderBy("createdAt", Query.Direction.ASCENDING).limit(200)
             .addSnapshotListener { snap, err ->
                 if (err != null) status = "تعذر تحميل الرسائل الخاصة: ${err.localizedMessage}"
-                else privateMessages = snap?.documents?.map { d ->
-                    ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
-                        d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
-                        false, "", "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
-                } ?: emptyList()
+                else if (snap != null) {
+                    if (firstPrivateSnapshot) firstPrivateSnapshot = false
+                    else snap.documentChanges.filter { it.type == com.google.firebase.firestore.DocumentChange.Type.ADDED }
+                        .forEach { change ->
+                            val incoming = change.document
+                            if (incoming.getString("uid") != uid) {
+                                showIncomingMessageNotification(
+                                    context, incoming.id.hashCode(),
+                                    "رسالة خاصة من ${incoming.getString("name") ?: "المدير"}",
+                                    incoming.getString("text") ?: "وصلتك رسالة خاصة"
+                                )
+                            }
+                        }
+                    privateMessages = snap.documents.map { d ->
+                        ChatMessage(d.id, d.getString("uid") ?: "", d.getString("name") ?: "عضو",
+                            d.getString("text") ?: "", d.getString("avatar") ?: "🙂",
+                            false, "", "", d.getTimestamp("createdAt")?.toDate(), d.getString("photoData") ?: "")
+                    }
+                }
             }
         onDispose { listener.remove() }
     }
