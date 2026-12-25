@@ -31,6 +31,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -367,12 +368,24 @@ private fun MaarefaApp() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    BrandLogo(88.dp)
-                    Spacer(Modifier.height(14.dp))
-                    Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("مرحباً بك مجدداً", style = MaterialTheme.typography.titleLarge)
-                    Text("سجّل الدخول إلى حسابك بأمان", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(22.dp))
+                    Card(
+                        Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        shape = RoundedCornerShape(30.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            BrandLogo(92.dp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("معرفة راتبي + الأخبار", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Spacer(Modifier.height(4.dp))
+                            Text("مرحباً بك مجدداً", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("مجتمعك لمتابعة الأخبار والتواصل", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -693,9 +706,24 @@ private fun MaarefaApp() {
                         }
                         "settings" -> {
                             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                                Text("إعدادات التطبيق", style = MaterialTheme.typography.headlineSmall)
-                                Text("تحكم في المظهر واستهلاك البيانات.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(18.dp))
+                                Card(
+                                    Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(18.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Tune, null, Modifier.size(34.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Spacer(Modifier.width(14.dp))
+                                        Column {
+                                            Text("إعدادات التطبيق", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            Text("خصص المظهر والبيانات والحماية.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(16.dp))
                                 Card(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text("المظهر", style = MaterialTheme.typography.titleMedium)
@@ -708,9 +736,16 @@ private fun MaarefaApp() {
                                         }
                                         Divider(Modifier.padding(vertical = 10.dp))
                                         Text("ألوان التطبيق", style = MaterialTheme.typography.titleSmall)
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             listOf("plum" to "خمري", "green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) ->
-                                                FilterChip(selected = themeChoice == key, onClick = { themeChoice = key; uiPrefs.edit().putString("theme", key).apply() }, label = { Text(label) })
+                                                FilterChip(
+                                                    selected = themeChoice == key,
+                                                    onClick = { themeChoice = key; uiPrefs.edit().putString("theme", key).apply() },
+                                                    label = { Text(label) }
+                                                )
                                             }
                                         }
                                     }
