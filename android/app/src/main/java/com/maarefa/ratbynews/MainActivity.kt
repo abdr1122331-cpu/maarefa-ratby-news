@@ -57,7 +57,7 @@ private val avatars = listOf("🙂","😀","😎","🌟","👑","🦋","🌹","�
 class MainActivity : FragmentActivity() {
     fun authenticateWithBiometric(onSuccess: () -> Unit, onError: (String) -> Unit) {
         val manager = BiometricManager.from(this)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK
         if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
             onError("جهازك لا يحتوي على بصمة أو قفل شاشة متوافق.")
             return
@@ -68,7 +68,7 @@ class MainActivity : FragmentActivity() {
         })
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("قفل معرفة راتبي + الأخبار")
-            .setSubtitle("أكد هويتك لفتح التطبيق")
+            .setSubtitle("أكد هويتك بالبصمة لفتح التطبيق")
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info)
@@ -150,6 +150,15 @@ private fun MaarefaApp() {
     val securityPrefs = remember { context.getSharedPreferences("maarefa_security", Context.MODE_PRIVATE) }
     var biometricEnabled by remember { mutableStateOf(securityPrefs.getBoolean("biometric_lock", false)) }
     var locked by remember { mutableStateOf(user != null && securityPrefs.getBoolean("needs_unlock", false) && securityPrefs.getBoolean("biometric_lock", false)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, biometricEnabled) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && biometricEnabled &&
+                securityPrefs.getBoolean("needs_unlock", false) && auth.currentUser != null) locked = true
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var adminMode by remember { mutableStateOf(false) }
     var registerMode by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
