@@ -490,7 +490,7 @@ private fun MaarefaApp() {
                                                 .setTitle("تحديث معرفة راتبي + الأخبار")
                                                 .setDescription("جارٍ تنزيل الإصدار الجديد")
                                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "maarefa-ratby-news-update.apk")
+                                                .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "maarefa-ratby-news-update.apk")
                                             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                                             val downloadId = manager.enqueue(request)
                                             updateStatus = "بدأ تنزيل التحديث. سيظهر إشعار عند اكتماله."
