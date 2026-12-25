@@ -53,8 +53,8 @@ jobs:
       - name: Read app version
         id: app_version
         run: |
-          echo "code=$(sed -n 's/.*versionCode = \\([0-9]*\\).*/\\1/p' android/app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
-          echo "name=$(sed -n 's/.*versionName = \"\\(.*\\)\".*/\\1/p' android/app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+          echo "code=$(grep -o 'versionCode = [0-9]*' android/app/build.gradle.kts | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+          echo "name=$(grep -o 'versionName = \"[^\"]*\"' android/app/build.gradle.kts | cut -d \" -f2)" >> "$GITHUB_OUTPUT"
       - name: Publish APK as GitHub Release for in-app updates
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: softprops/action-gh-release@v2
