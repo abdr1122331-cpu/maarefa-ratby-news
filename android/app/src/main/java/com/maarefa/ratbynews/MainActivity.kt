@@ -450,9 +450,9 @@ private fun MaarefaApp() {
                                         val release = withContext(Dispatchers.IO) { fetchLatestAppRelease() }
                                         val currentCode = if (Build.VERSION.SDK_INT >= 28) context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode else context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
                                         if (release.first <= currentCode) updateStatus = "تطبيقك محدّث بالفعل."
-                                        else if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                                        else if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
                                             updateStatus = "اسمح بتثبيت التطبيقات من هذا المصدر، ثم ارجع واضغط تحديث التطبيق مرة أخرى."
-                                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
                                         } else {
                                             val request = DownloadManager.Request(Uri.parse(release.second))
                                                 .setTitle("تحديث معرفة راتبي + الأخبار")
