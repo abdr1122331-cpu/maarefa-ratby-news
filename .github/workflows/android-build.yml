@@ -50,12 +50,17 @@ jobs:
         with:
           name: maarefa-ratby-news-signed-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
+      - name: Read app version
+        id: app_version
+        run: |
+          echo "code=$(sed -n 's/.*versionCode = \\([0-9]*\\).*/\\1/p' android/app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+          echo "name=$(sed -n 's/.*versionName = \"\\(.*\\)\".*/\\1/p' android/app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
       - name: Publish APK as GitHub Release for in-app updates
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-${{ github.run_number }}
-          name: Android release ${{ github.run_number }}
+          tag_name: android-${{ steps.app_version.outputs.code }}
+          name: Android release v${{ steps.app_version.outputs.name }}
           generate_release_notes: true
           files: android/app/build/outputs/apk/release/app-release.apk
 
