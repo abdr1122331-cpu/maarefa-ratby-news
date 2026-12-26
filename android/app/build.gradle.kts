@@ -58,3 +58,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+// Copy the official project logo into Android resources for the launcher icon.
+val prepareLauncherIcon by tasks.registering(Copy::class) {
+    from(rootProject.file("../logo.webp"))
+    into(layout.projectDirectory.dir("src/main/res/drawable-nodpi"))
+    rename { "ic_launcher.webp" }
+}
+tasks.named("preBuild").configure { dependsOn(prepareLauncherIcon) }
