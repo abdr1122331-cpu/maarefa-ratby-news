@@ -386,7 +386,7 @@ private fun MaarefaApp() {
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 FilterChip(!adminMode && !registerMode, { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
@@ -549,7 +549,7 @@ private fun MaarefaApp() {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        tonalElevation = 6.dp
+                        tonalElevation = 10.dp
                     ) {
                         NavigationBarItem(
                             selected = tab == "chat",
@@ -599,7 +599,7 @@ private fun MaarefaApp() {
                                     }) { Text(if (chatOpen) "إغلاق للجميع" else "فتح للجميع") }
                                 }
                                 pinned?.let { p ->
-                                    Card(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                                    Card(Modifier.fillMaxWidth().padding(bottom = 6.dp), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) { Text("📌 إعلان مثبت", color = MaterialTheme.colorScheme.primary); Text(p["text"]?.toString() ?: "") }
                                             if (isAdmin) IconButton(onClick = { db.document("settings/chat").update("pinnedMessage", null).addOnFailureListener { status = it.localizedMessage ?: "خطأ" } }) { Icon(Icons.Default.Close, "إلغاء التثبيت") }
@@ -724,7 +724,8 @@ private fun MaarefaApp() {
                                 Card(
                                     Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(24.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(18.dp),
@@ -1050,7 +1051,7 @@ private fun MessageCard(
         colors = CardDefaults.cardColors(
             containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isMine) 8.dp else 5.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
