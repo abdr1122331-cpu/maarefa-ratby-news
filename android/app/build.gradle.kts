@@ -12,8 +12,8 @@ android {
         applicationId = "com.maarefa.ratbynews"
         minSdk = 23
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.10.6"
+        versionCode = 18
+        versionName = "1.10.7"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
