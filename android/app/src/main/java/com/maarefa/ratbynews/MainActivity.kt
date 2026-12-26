@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -50,8 +51,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -340,7 +343,7 @@ private fun MaarefaApp() {
         onDispose { listener.remove() }
     }
 
-    val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); "green" -> Color(0xFF167A4A); else -> Color(0xFF351B38) }
+    val themePrimary = when (themeChoice) { "blue" -> Color(0xFF246BCE); "purple" -> Color(0xFF7952B8); "orange" -> Color(0xFFB96A24); "green" -> Color(0xFF167A4A); "teal" -> Color(0xFF087F8C); "gold" -> Color(0xFF9A7225); else -> Color(0xFF351B38) }
     val appShapes = Shapes(small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp))
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = themePrimary, secondary = Color(0xFFD7B45A), background = Color(0xFF17131A), surface = Color(0xFF241E27)) else lightColorScheme(primary = themePrimary, secondary = Color(0xFFC49A35), background = Color(0xFFF6F2ED), surface = Color.White), shapes = appShapes) {
@@ -386,7 +389,7 @@ private fun MaarefaApp() {
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)) {
+                    Card(Modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 FilterChip(!adminMode && !registerMode, { adminMode = false; registerMode = false }, label = { Text("دخول عضو") })
@@ -531,8 +534,10 @@ private fun MaarefaApp() {
                         }
                     }
                 ) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))))) {
                     TopAppBar(
+                        modifier = Modifier.shadow(8.dp),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
                         navigationIcon = { IconButton(onClick = { uiScope.launch { drawerState.open() } }) { Icon(Icons.Default.Menu, contentDescription = "القائمة") } },
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -547,6 +552,7 @@ private fun MaarefaApp() {
                         actions = { IconButton(onClick = { dark = !dark; uiPrefs.edit().putBoolean("dark_mode", dark).apply() }) { Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "المظهر") }; IconButton(onClick = { auth.signOut(); tab = "chat"; selectedPrivateId = "" }) { Icon(Icons.Default.Logout, "خروج") } }
                     )
                     NavigationBar(
+                        modifier = Modifier.shadow(12.dp),
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         tonalElevation = 10.dp
@@ -590,7 +596,7 @@ private fun MaarefaApp() {
                     if (status.isNotBlank()) Text(status, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     when (tab) {
                         "chat" -> {
-                            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).animateContentSize()) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(if (chatOpen) "حالة الدردشة: مفتوحة" else "حالة الدردشة: مغلقة", color = if (chatOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                                     if (isAdmin) TextButton(onClick = {
@@ -663,7 +669,7 @@ private fun MaarefaApp() {
                                 OutlinedTextField(memberSearch, { memberSearch = it }, Modifier.fillMaxWidth(), label = { Text("بحث بالاسم أو الهاتف") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
                                 LazyColumn {
                                     items(members.filter { it.name.contains(memberSearch, true) || it.phone.contains(memberSearch) }, key = { it.id }) { m ->
-                                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize(), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)) {
                                             Column(Modifier.padding(10.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) { ProfilePhoto(m.photoData, m.avatar, 42); Text("  ${m.name}", style = MaterialTheme.typography.titleMedium) }
                                                 Text("الهاتف: ${m.phone}")
@@ -740,7 +746,7 @@ private fun MaarefaApp() {
                                     }
                                 }
                                 Spacer(Modifier.height(16.dp))
-                                Card(Modifier.fillMaxWidth()) {
+                                Card(Modifier.fillMaxWidth().animateContentSize(), elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)) {
                                     Column(Modifier.padding(16.dp)) {
                                         Text("المظهر", style = MaterialTheme.typography.titleMedium)
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -756,7 +762,7 @@ private fun MaarefaApp() {
                                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            listOf("plum" to "خمري", "green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي").forEach { (key, label) ->
+                                            listOf("plum" to "خمري", "green" to "أخضر", "blue" to "أزرق", "purple" to "بنفسجي", "orange" to "برتقالي", "teal" to "فيروزي", "gold" to "ذهبي").forEach { (key, label) ->
                                                 FilterChip(
                                                     selected = themeChoice == key,
                                                     onClick = { themeChoice = key; uiPrefs.edit().putString("theme", key).apply() },
@@ -1046,7 +1052,7 @@ private fun MessageCard(
         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
     ) {
     Card(
-        modifier = Modifier.fillMaxWidth(0.92f).padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(0.92f).padding(vertical = 4.dp).animateContentSize(),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = if (isMine) 6.dp else 20.dp, bottomStart = if (isMine) 20.dp else 6.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
