@@ -12,8 +12,8 @@ android {
         applicationId = "com.maarefa.ratbynews"
         minSdk = 23
         targetSdk = 35
-        versionCode = 23
-        versionName = "1.10.12"
+        versionCode = 24
+        versionName = "1.10.13"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -58,11 +58,3 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
-
-// Copy the official project logo into Android resources for the launcher icon.
-val prepareLauncherIcon by tasks.registering(Copy::class) {
-    from(rootProject.file("../logo.webp"))
-    into(layout.projectDirectory.dir("src/main/res/drawable-nodpi"))
-    rename { "app_logo.webp" }
-}
-tasks.named("preBuild").configure { dependsOn(prepareLauncherIcon) }
