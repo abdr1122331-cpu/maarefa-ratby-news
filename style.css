@@ -168,3 +168,13 @@ body.theme-dark{--cream:#17191d;--ink:#ece7df;--muted:#aaa29a;background:radial-
 .theme-dark .download-panel{background:linear-gradient(145deg,#302a28,#3b3027);border-color:#8b6b35}
 .theme-dark .download-brand p,.theme-dark .download-help{color:#d5c7b6}
 @media(max-width:420px){.download-panel{padding:14px}.download-brand img{width:56px;height:56px}.download-brand h2{font-size:15px}}
+
+/* Layout safety and cache refresh for mobile browsers */
+html,body{width:100%;min-width:0;overflow-x:hidden}
+img{max-width:100%}
+.shell{width:min(100% - 28px,520px);max-width:520px}
+.hero-logo{display:block;width:min(190px,60%);max-width:190px;height:auto;aspect-ratio:1;object-fit:cover}
+.download-panel{width:100%;max-width:100%;overflow-wrap:anywhere}
+.download-brand,.download-brand>div{min-width:0}
+.download-app-button{width:100%;min-height:48px}
+@media(max-width:520px){.shell{width:calc(100% - 16px);max-width:520px}.hero-logo{width:min(170px,58%);max-width:170px}.hero{padding:18px 8px 14px}.download-panel{margin-top:10px}}
