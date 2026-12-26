@@ -63,6 +63,6 @@ dependencies {
 val prepareLauncherIcon by tasks.registering(Copy::class) {
     from(rootProject.file("../logo.webp"))
     into(layout.projectDirectory.dir("src/main/res/drawable-nodpi"))
-    rename { "ic_launcher.webp" }
+    rename { "app_logo.webp" }
 }
 tasks.named("preBuild").configure { dependsOn(prepareLauncherIcon) }
